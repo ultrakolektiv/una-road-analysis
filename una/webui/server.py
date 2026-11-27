@@ -64,8 +64,14 @@ def api_state(b):
         if p and os.path.isfile(p): last = p
     except Exception: pass
     D = {k: v for k, v in engine.DEFAULTS.items()}
+    from .. import norme
+    NR = []
+    for kod, cls in norme.NORME.items():
+        n = cls()
+        NR.append({"kod": kod, "naziv": cls.kratko, "zemlja": cls.zemlja, "def": cls.kategorija_def, "neprovjereno": n.neprovjereno(),
+                   "kat": [{"kod": k, "naziv": v.get("naziv", k), "V": v.get("V")} for k, v in cls.kategorije.items()]})
     return {"stub_pick": bool(os.environ.get("UNA_PICK_STUB")), "version": _version(), "license": lic, "last": last, "ui": S.ui, "defaults": json.loads(json.dumps(D, default=lambda o: None)),
-            "pid": os.getpid()}
+            "norme": NR, "pid": os.getpid()}
 
 
 def api_ui(b):

@@ -45,8 +45,11 @@ PZ_RS = [40, 55, 70, 90, 115, 145, 180, 215, 255, 300]
 
 
 def lzn(V, g, par):
-    """Potrebna preglednost prema usvojenoj normi: BiH – Crtež 52 (skraćena zaustavna, zavisi od nagiba); RS – Tabela 4-01 Pravilnika (nagib 0 %)."""
-    return lz(V, g)          # uvijek BiH Crtež 52 (skraćena zaustavna preglednost, zavisi od nagiba)
+    """Potrebna (zaustavna) preglednost prema usvojenoj normi projekta: MNE/BiH – Crtež 52 (skraćena zaustavna, zavisi od nagiba);
+    ostale norme – vlastita formula / tabela (una.norme)."""
+    nm = par.get("_norma")
+    if nm is not None and nm.kod != "MNE": return nm.Pz(V, g)
+    return lz(V, g)
 
 
 DEFAULTS = dict(norma="BiH", ofset=1.75, h_oka=None, h_prepreke="auto", h2_varijanta="nize", korak_proracun=5.0, korak_crtez=20.0, mjerilo=1000, scenarij=1,
@@ -267,7 +270,10 @@ def h2_of(V, vis=False):
 
 
 def hpr_at(A, par, a):
-    return h2_of(float(A["v"][a]), par.get("h2_vise", False)) if par.get("h_auto") else par["h_pr"]
+    if not par.get("h_auto"): return par["h_pr"]
+    nm = par.get("_norma")
+    if nm is not None and nm.kod != "MNE": return nm.h_pred(float(A["v"][a]))
+    return h2_of(float(A["v"][a]), par.get("h2_vise", False))
 
 
 def _vert(A, par, a, b):
@@ -468,6 +474,9 @@ def make_par(cfg):
     pc = cfg.get("preglednost") or {}
     par.update({k: v for k, v in pc.items() if k in DEFAULTS or k in ("grupa", "norma", "prepreke", "prepreke_zadano", "strane", "tipovi_prepreka", "zadani_tip", "ograda_otvorena")})
     on = (cfg.get("optika") or {}).get("norma") or pc.get("norma") or "BiH"; par["norma"] = "RS" if str(on).upper().startswith("RS") else "BiH"
+    from . import norme as _nm
+    par["_norma"] = _nm.get(cfg)
+    if par["_norma"].kod != "MNE": par["h_oka"] = par["_norma"].h_oka            # druga norma: visina oka po normi (nadjačava se blokom 'norma_parametri')
     if par.get("h_oka") in (None, "", "auto"): par["h_oka"] = 1.10 if par["norma"] == "RS" else 1.0        # Pravilnik RS: h_oka = 1,10 m, nepokretna smetnja 0,10 m
     if par["norma"] == "RS" and str(par.get("h_prepreke")).strip().lower() in ("", "none", "auto", "tabela"): par["h_prepreke"] = 0.10
     par["h_auto"] = str(par.get("h_prepreke")).strip().lower() in ("", "none", "auto", "tabela", "0", "0.0")
@@ -489,7 +498,7 @@ def make_par(cfg):
 
 def run(P, cases, fw, bw, cfg, log=print):
     """Vraća (par, out): out = dict(vp={trag: R}, zaht={..} ili None, ocek={..} ili None); trag = 'F_D', 'F_L', 'B_D', 'B_L'."""
-    par = make_par(cfg); par["Vr"] = float(P.Vr); out = dict(vp={}, zaht=None, ocek=None, vr={})
+    par = make_par(cfg); par["Vr"] = float(P.Vr); par["_norma"] = P.norma; out = dict(vp={}, zaht=None, ocek=None, vr={})
     out["zaht"] = {} if par["L_zahtijevano"] else None; out["_fixL"] = bool(par["L_zahtijevano"])
     tp = (cfg.get("preglednost") or {}).get("teren")
     if tp:

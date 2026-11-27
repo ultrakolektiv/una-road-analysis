@@ -176,7 +176,10 @@ def draw(P, cases, par, res, cfg, path, mode="vp", log=print, preview_png=None, 
         if with_ob: ent.append(("ZRAKE_HOR_NEDOVOLJNO", _T('Zraka sa nedovoljnom HORIZONTALNOM preglednošću (prepreka uz kolovoz)')))
     for lay, txt in ent: items.append(("e", lay, txt))
     items.append(("sep",))
-    if mode in ("vp", "vr"):
+    _nm = par.get("_norma"); _nn = _nm is not None and _nm.kod != "MNE"
+    if _nn and mode in ("vp", "vr", "zaht"):
+        T_(_TF('Pz / Pzp = zaustavna preglednost prema normi {0} za {1} i podužni nagib u smjeru vožnje.', _nm.kratko, _TF('brzinu Vr = {0:g} km/h', par['Vr']) if mode == "vr" else _T('brzinu Vp iz profila brzine')))
+    elif mode in ("vp", "vr"):
         T_((_TF('Pz = skraćena zaustavna preglednost (Crtež 52, fT50 %) za računsku brzinu Vr = {0:g} km/h (projektni zadatak) i podužni nagib u smjeru vožnje.', par['Vr'])) if mode == "vr" else _T('Lz = skraćena zaustavna preglednost (Smjernice BiH, Crtež 52, fT50 %) u funkciji Vp (V85) i podužnog nagiba u smjeru vožnje; vrijednosti očitane iz dijagrama.') + (_TF(' Na očitanu vrijednost dodato je {0:g} m (dodatak zadao projektant).', par['dodatak_L']) if par["dodatak_L"] else ""))
     elif mode == "zaht":
         if par["L_zahtijevano"]: T_(_TF('Zahtijevana dužina zrake L = {0:.0f} m zadana je od strane projektanta (ne zavisi od Vp ni od nagiba).', par['L_zahtijevano']))
@@ -184,7 +187,7 @@ def draw(P, cases, par, res, cfg, path, mode="vp", log=print, preview_png=None, 
     else:
         Lt = _TF('zadana dužina L = {0:.0f} m', par['L_zahtijevano']) if par["L_zahtijevano"] else _T('Pzp = Lz(Vp, nagib) (Crtež 52, fT50 %)')
         T_(_TF('Očekivana preglednost = najduža zraka od oka vozača koju dopuštaju prepreka (linija na unesenom ofsetu od krajnje ivice kolovoza, po elementima trase: pravac, prijelaznica, kružni luk) i niveleta. Poređenje sa potrebnom dužinom: {0}.', Lt))
-    T_(_TF('Zraka = tetiva od oka vozača (osovina vozne trake) do tačke ispred, mjereno duž osovine vozne trake. Oko {0:.2f} m i predmet {1} iznad nivelete (vertikalna provjera).', par['h_oka'], _T('h2 = 0–0,15 m po Tabeli 29 (zavisi od Vp)') if par.get('h_auto') else format(par['h_prepreke'], '.2f') + ' m'))
+    T_(_TF('Zraka = tetiva od oka vozača (osovina vozne trake) do tačke ispred, mjereno duž osovine vozne trake. Oko {0:.2f} m i predmet {1} iznad nivelete (vertikalna provjera).', par['h_oka'], (format(_nm.h_pred(100.0), '.2f') + ' m (' + _nm.kratko + ')') if (_nn and par.get('h_auto')) else (_T('h2 = 0–0,15 m po Tabeli 29 (zavisi od Vp)') if par.get('h_auto') else format(par['h_prepreke'], '.2f') + ' m')))
     if mode != "ocek": T_(_T('Prostor između osovine trake i granice (isprekidano) mora ostati slobodan od prepreka (usjek, ograda, zelenilo, objekti). m = potreban slobodni prostor od osovine vozne trake; oznake = lokalni maksimumi ≥ 1,0 m.'))
     T_(_T('Poprečni profil (u smjeru stacionaže: širine traka od osovine puta) i ofset osovine oka vozača od osovine kolovoza svog smjera (u smjeru vožnje):'))
     for c in cases:

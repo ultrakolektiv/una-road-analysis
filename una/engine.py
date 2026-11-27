@@ -51,10 +51,20 @@ class Params:
     def __init__(self, cfg):
         c = copy.deepcopy(DEFAULTS); c.update({k: v for k, v in cfg.items() if k in DEFAULTS and v is not None})
         self.__dict__.update(c)
-        self.maxVr = self.Vr + self.dodatak_maxVr
-        if self.maxVr_tab not in (None, "", 0): self.maxVr = min(self.maxVr, float(self.maxVr_tab))      # tabela 3-04 Priloga 2
+        from . import norme
+        self.norma = norme.get(cfg, dodatak=self.dodatak_maxVr, maxVr_tab=self.maxVr_tab, obrazac_puta=self.obrazac_puta, a=self.a, d=self.d,
+                               tabele={k: getattr(self, k) for k in ("Vr_tab", "Rmin_tab", "fT", "fR", "iN_tab", "ViN_tab")})
+        if self.norma.kod != "MNE":                                         # druge norme: tabela V–R iz odnosa norme (proračun i Excel interpoliraju istu tabelu)
+            self.Vr_tab, self.Rmin_tab = self.norma.tabela_VR()
+            n_ = len(self.Vr_tab)
+            self.fR = [round(max(v * v / (127 * r) - self.norma.q_max / 100, 0.0), 4) for v, r in zip(self.Vr_tab, self.Rmin_tab)]
+            self.fT = [round(max((v * v / (254 * max(self.norma.Pz(v, 0) - v * 2 / 3.6, 1))), 0.0), 4) for v in self.Vr_tab]
+            self.iN_tab, self.ViN_tab = [-30.0, 30.0], [999.0, 999.0]                     # nagib ne utiče na brzinu (osim ako norma kaže drugačije)
+            self.dodatak_maxVr, self.maxVr_tab, self.obrazac_puta = self.norma.dodatak, None, False
+        self.maxVr = self.norma.v_cap(self.Vr)                              # MNE: Vr + dodatak, ograničeno tabelom 3-04 Priloga 2
         self.a_nom, self.d_nom = self.a, self.d
-        if self.obrazac_puta: self.a = self.d = 1 / (0.1 * 3.6 ** 2)      # slika 3-09: L = 0,1·Vsr·ΔV  ⇔  V2² − V1² = 20·L [km/h]  ⇒  a = d = 0,7716 m/s²
+        if self.norma.kinematika: self.a, self.d = self.norma.a, self.norma.d    # MNE, slika 3-09: L = 0,1·Vsr·ΔV ⇒ a = d = 0,7716 m/s²
+        else: self.a = self.d = 1e6                                         # norma bez kinematskog profila: brzina se mijenja skokom na granici elementa
         for v in self.vozila:
             if v.get("Ft_kriva") and v.get("P") in (None, "", 0):
                 v["P"] = round(max(F * vk / 3.6 for vk, F in v["Ft_kriva"]) / (v["eta"] * 1000), 0)      # najveća snaga na krivoj (informativno)
@@ -76,7 +86,10 @@ class Params:
         return self.rub.get((sg, w))
 
     def vpR(self, R):
-        return min(self.maxVr, float(np.interp(R, self.Rmin_tab, self.Vr_tab)))
+        return min(self.maxVr, self.norma.vp_R(R))
+
+    def vpR_raw(self, R):
+        return float(np.interp(R, self.Rmin_tab, self.Vr_tab))
 
     def vpG(self, g):
         return float(np.interp(g, self.iN_tab, self.ViN_tab))
@@ -85,12 +98,10 @@ class Params:
         return float(np.interp(V, self.Vr_tab, self.fR))
 
     def maxVr_at(self, vr):
-        m = vr + self.dodatak_maxVr
-        if self.maxVr_tab not in (None, "", 0): m = min(m, float(self.maxVr_tab))
-        return m
+        return self.norma.v_cap(vr)
 
     def RminVr(self):
-        return float(np.interp(self.Vr, self.Vr_tab, self.Rmin_tab))
+        return self.norma.Rmin(self.Vr)
 
 
 class Case:
@@ -179,7 +190,7 @@ def prepare(c, P):
     c.ENO = np.array([ax.elems[i]["no"] for i in c.IDX])
     c.VRS = np.array([vr_at(c, s, P) for s in S])                                  # računska brzina Vr na svakoj tački (zone ili osnovna)
     c.VMX = np.array([P.maxVr_at(v) for v in c.VRS])                              # max Vr = Vr + dodatak (ograničeno tabelom 3-04)
-    c.VPR = np.array([min(c.VMX[k], float(np.interp(c.RR[k], P.Rmin_tab, P.Vr_tab))) if c.RR[k] > 0 else c.VMX[k] for k in range(len(S))])
+    c.VPR = np.array([min(c.VMX[k], P.vpR_raw(c.RR[k])) if c.RR[k] > 0 else c.VMX[k] for k in range(len(S))])
     c.VPG = np.array([P.vpG(c.sg * g) for g in c.G])
     c.CL = np.array([ax.cross(s) for s in S])
     c.L = c.SB - c.SA
@@ -217,7 +228,7 @@ def car_chain(chain, P, free=False):
     for c in chain:
         if free:
             vmx = [P.maxVr_at(max([z[2] for z in c.zvr_g if z[0] - 1e-9 <= s_ <= z[1] + 1e-9] or [P.Vr])) for s_ in c.S]
-            T = np.array([min(min(vmx[i], float(np.interp(c.RR[i], P.Rmin_tab, P.Vr_tab))) if c.RR[i] > 0 else vmx[i], c.VPG[i]) for i in range(c.N)]); c.Tg = T
+            T = np.array([min(min(vmx[i], P.vpR_raw(c.RR[i])) if c.RR[i] > 0 else vmx[i], c.VPG[i]) for i in range(c.N)]); c.Tg = T
         else:
             T = target(c, P); c.T = T
         order = np.arange(c.N) if c.sg == 1 else np.arange(c.N - 1, -1, -1)

@@ -298,3 +298,14 @@ OGRADA KAO PREPREKA (VISINA), BEZ RAZDJELNOG POJASA
   most (vijenac), tunel / cut & cover. Oko i predmet su na stvarnoj koti kolovoza u traci (3D model), ne na koti osovine.
 - Elaborat optičkih analiza: tabela dužine sa Pr ≥ Pzp i nedostataka po uzroku, i tabela mjera po nedostatku
   (ΔHSO = (Pzp² − Pr²)/(8R), potreban radijus R·(Pzp/Pr)², dozvoljena brzina).
+
+NORMA (IZBOR ZEMLJE)
+- U projektu: "norma": "MNE" | "IT" | "ES" | "CH" | "DE" | "NL" | "SE" | "CZ" i "kategorija" (npr. IT "A"; ES "A-120";
+  DE "EKA1A"; NL "AS"; SE "VR110"; CH "HLS"; CZ "D120"). Bez polja važi "MNE" (Pravilnik / Smjernice, kao do sada – rezultati isti).
+- U prozoru: "Norma" i "Kategorija"; izbor kategorije postavlja Vr na brzinu kategorije (za IT: Vp,max kategorije, npr. A = 140 km/h).
+- Norma određuje: odnos brzina – radijus (projektna brzina u krivini), kinematiku profila (IT 0,8 m/s²; MNE obrazac 0,1·Vsr·ΔV;
+  ostale norme bez kinematike – brzina kategorije, niža samo na krivini s R < Rmin), zaustavnu preglednost Pz(V, nagib), visinu oka
+  i predmeta (npr. ES 1,10 / 0,50 m, oko 1,50 m od lijeve ivice trake; DE autoput 1,00 / 1,00 m), te provjere elemenata trase
+  (Rmin, poprečni nagib, prijelaznice, vertikalni radijusi, najveći nagib, konzistentnost) – novo poglavlje u vozno-dinamičkom elaboratu.
+- Vrijednosti koje nisu provjerene u originalnom tekstu norme (sekundarni izvori) navedene su u elaboratu kao upozorenje.
+  Pojedine vrijednosti se mogu nadjačati: "norma_parametri": {"h_oka": 1.1, "R25": 2200, ...}.

@@ -554,6 +554,18 @@ class App(tk.Tk):
         ttk.Label(top, text="Naziv dionice:").grid(row=0, column=0, sticky="w"); ttk.Entry(top, textvariable=self.name, width=60).grid(row=0, column=1, sticky="w", padx=4)
         ttk.Label(top, text="Računska brzina Vr [km/h]:").grid(row=0, column=2, sticky="e"); ttk.Entry(top, textvariable=self.vr, width=6).grid(row=0, column=3, sticky="w", padx=4)
         ttk.Label(top, text="Izlazni folder:").grid(row=1, column=0, sticky="w"); ttk.Entry(top, textvariable=self.out, width=60).grid(row=1, column=1, sticky="w", padx=4)
+        from . import norme as _nm
+        self._NM = _nm.NORME; self.norma = tk.StringVar(value=_nm.NORME["MNE"].kratko); self.kat = tk.StringVar()
+        ttk.Label(top, text="Norma:").grid(row=2, column=0, sticky="w")
+        self.cb_n = ttk.Combobox(top, textvariable=self.norma, values=[c.kratko for c in _nm.NORME.values()], state="readonly", width=58); self.cb_n.grid(row=2, column=1, sticky="w", padx=4)
+        ttk.Label(top, text="Kategorija:").grid(row=2, column=2, sticky="e")
+        self.cb_k = ttk.Combobox(top, textvariable=self.kat, state="readonly", width=34); self.cb_k.grid(row=2, column=3, sticky="w", padx=4)
+        def _nchg(e=None, setv=True):
+            cls = self._ncls(); ks = list(cls.kategorije); self.cb_k["values"] = ks
+            if self.kat.get() not in ks: self.kat.set(cls.kategorija_def or "")
+            if setv and cls.kod != "MNE": self.vr.set(str(cls.kategorije.get(self.kat.get(), {}).get("V", self.vr.get())))
+        self._nchg = _nchg
+        self.cb_n.bind("<<ComboboxSelected>>", _nchg); self.cb_k.bind("<<ComboboxSelected>>", lambda e: _nchg(setv=True))
         ttk.Button(top, text="…", width=3, command=self.pick_out).grid(row=1, column=2, sticky="w")
         mid = ttk.LabelFrame(self, text="2. Sekcije trase (redom po stacionaži; svaka ima svoj tip: razdvojene osovine / centralna / jedna osovina)", padding=8); mid.pack(fill="both", expand=True, padx=8, pady=4)
         cols = ("br", "tip", "od", "do", "fajlovi", "ogr")
@@ -606,13 +618,18 @@ class App(tk.Tk):
                 self.path = p; self.fill(pipeline.load_cfg(p))
         except Exception: pass
 
+    def _ncls(self):
+        return next((c for c in self._NM.values() if c.kratko == self.norma.get()), self._NM["MNE"])
+
     def collect(self):
         c = dict(self.cfg); c["projekat"] = self.name.get().strip() or "Dionica"
         c["Vr"] = fnum(self.vr.get(), 100.0); c["izlaz"] = self.out.get().strip()
+        c["norma"] = self._ncls().kod; c["kategorija"] = self.kat.get() or None
         c["gui_opcije"] = {"word": self.w.get(), "excel": self.x.get(), "preglednost": self.pg.get(), "optika": self.op.get()}; return c
 
     def fill(self, cfg):
         self.cfg = cfg; self.name.set(cfg.get("projekat", "")); self.vr.set(str(cfg.get("Vr", 100))); self.out.set(cfg.get("izlaz", ""))
+        cls = self._NM.get(str(cfg.get("norma") or "MNE").upper(), self._NM["MNE"]); self.norma.set(cls.kratko); self.kat.set(cfg.get("kategorija") or cls.kategorija_def or ""); self._nchg(setv=False)
         g = cfg.get("gui_opcije") or {}
         for var, k in ((self.w, "word"), (self.x, "excel"), (self.pg, "preglednost"), (self.op, "optika")):
             if k in g: var.set(bool(g[k]))

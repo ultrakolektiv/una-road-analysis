@@ -69,6 +69,7 @@ def build_xlsx(path, P, sections, cases, axes, SYM, TABCOL, has_caps, log=print,
             (_T('Dodatak max Vr = Vr + dodatak'), P.dodatak_maxVr, "km/h", "Prilog 2"), (_T('max Vr prema tabeli 3-04 (999 = bez ograničenja)'), float(P.maxVr_tab) if P.maxVr_tab not in (None, "", 0) else 999.0, "km/h", "Prilog 2")]
     for i, (a, b, c, d) in enumerate(rows):
         r = 4 + i; put(u, f"A{r}", a); put(u, f"B{r}", b, BLUE); put(u, f"C{r}", c); put(u, f"D{r}", d)
+    put(u, "F1", _TF('Norma: {0} – kategorija {1}', P.norma.naziv, P.norma.K.get("naziv", P.norma.kat or "")), BOLD)
     # adrese: B4 Vr,B5 maxVr,B6 a,B7 d,B8 step,B9 g,B10 rho,B11 b,B12 idle,B13 vin,B14 max Vp,R gornja granica,B15 frl0,B16 frl_v,B17 dodatak,B18 tab 3-04
     hdr(u, 20, [_T('Parametar vozila')] + [v["kratko"] for v in P.vozila])
     vp = [("Masa m [kg]", "m"), ("Snaga motora P [kW]", "P"), ("CdA [m²]", "CdA"), (_T('Stepen iskorištenja η'), "eta"), (_T('Ograničenje brzine v_lim [km/h]'), "vlim"), (_T('Faktor rotirajućih masa γm'), "gam"), ("Koef. prianjanja μ", "mu"), (_T('Specifična potrošnja goriva b [l/kWh]'), "b"), (_T('Potrošnja u praznom hodu [l/h]'), "prazan_hod")]
@@ -86,11 +87,11 @@ def build_xlsx(path, P, sections, cases, axes, SYM, TABCOL, has_caps, log=print,
     for i in range(nt):
         r = T1 + i; put(u, f"A{r}", P.Vr_tab[i], BLUE); put(u, f"B{r}", P.Rmin_tab[i], BLUE); put(u, f"C{r}", P.fT[i], BLUE); put(u, f"D{r}", P.fR[i], BLUE)
     T1e = T1 + nt - 1
-    put(u, f"E{T1 - 1}", _T('Tabela 1 (Prilog 2 pravilnika)'))
+    put(u, f"E{T1 - 1}", _T('Tabela 1 (Prilog 2 pravilnika)') if P.norma.kod == "MNE" else _TF('Tabela 1: odnos brzina – radijus prema normi {0} (fR = bočno trenje iz odnosa, fT = podužno trenje iz zaustavne dužine)', P.norma.kratko))
     T2 = T1e + 5; ni = len(P.iN_tab)
     hdr(u, T2 - 1, [_T('Nagib iN [%]'), "Vp(iN) [km/h]"])
     for i in range(ni): put(u, f"A{T2 + i}", P.iN_tab[i], BLUE); put(u, f"B{T2 + i}", P.ViN_tab[i], BLUE)
-    T2e = T2 + ni - 1; put(u, f"C{T2 - 1}", _T('Tabela 2: sastavljena na osnovu dijagrama (slika 3-08, Prilog 2 pravilnika)'))
+    T2e = T2 + ni - 1; put(u, f"C{T2 - 1}", _T('Tabela 2: sastavljena na osnovu dijagrama (slika 3-08, Prilog 2 pravilnika)') if P.norma.kod == "MNE" else _TF('Tabela 2: prema normi {0} podužni nagib ne ograničava brzinu', P.norma.kratko))
     T3 = T2e + 5; NZ = 10
     hdr(u, T3 - 1, [_T('Zona Vr od st. [m]'), _T('do st. [m]'), _T('računska brzina Vr [km/h]'), _T('smjer (+1 / −1; prazno = oba)')]); put(u, f"E{T3 - 1}", _T('Tabela zona računske brzine (izvan zona važi Vr iz B4)'))
     from .engine import smjer_sg
@@ -284,26 +285,29 @@ def build_xlsx(path, P, sections, cases, axes, SYM, TABCOL, has_caps, log=print,
                 put(h, f"{col}{r}", f'=IF(B{r}="K",_xlfn.MINIFS({rng_},{ag},">="&C{r},{ag},"<="&D{r}),_xlfn.MAXIFS({rng_},{ag},">="&C{r},{ag},"<="&D{r}))', GREEN, "0.0")
             if i < len(c.units) - 1:
                 put(h, f"I{r}", f"=ABS(H{r}-H{r + 1})", BLK, "0.0"); put(h, f"J{r}", _TF('=IF(I{0}<=10,"dobro",IF(I{1}<=20,"zadovoljavajuće","loše"))', r, r)); put(h, f"L{r}", f"=ABS(K{r}-K{r + 1})", BLK, "0.0")
-        q0 = 4 + len(c.units) + 3
-        put(h, f"A{q0 - 2}", _T('PROVJERA POPREČNOG NAGIBA NA KRUŽNIM LUKOVIMA'), BOLD)
-        put(h, f"A{q0 - 1}", _T('ipk(Vr) = 7·(R_min(Vr)/R)^0,74 [%], 2,5 ≤ ipk ≤ 7; ip,potr = V²/(127R) − fR(V); f_pot = V²/(127R) − ip/100 ≤ fR(V). V = najmanja rezultirajuća brzina na luku (dio unutar granica).'), BLK)
-        hdr(h, q0, ["El. br.", "R [m]", "Smjer", _T('St. početka [m]'), "St. kraja [m]", "Vp,R [km/h]", _T('V rezultirajuća (min) [km/h]'), "ipk(Vr) [%]", "ipk zaokr. 0,1 [%]", "Primijenjeni ip [%]", "Uslov ip ≥ ipk(Vr)", "fR(V)", _T('ip,potr za V [%]'), "f_pot pri ip primijenjenom", "Uslov f_pot ≤ fR", "R_min(Vr) [m]", "Uslov R ≥ R_min(Vr)"]); h.row_dimensions[q0].height = 55
-        arcs = [e for e in c.axis.elems if e["typ"] == "KRUZNI_LUK" and min(e["s1"], c.SB) - max(e["s0"], c.SA) >= 20]
-        for i, e in enumerate(arcs):
-            r = q0 + 1 + i; a_ = max(e["s0"], c.SA); b_ = min(e["s1"], c.SB)
-            put(h, f"A{r}", e.get("kno", e["no"]), BLUE); put(h, f"B{r}", abs(e["R0"]), BLUE, "0.00"); put(h, f"C{r}", "desna" if e["R0"] > 0 else "lijeva", BLUE)
-            put(h, f"D{r}", round(a_, 3), BLUE, "0.000"); put(h, f"E{r}", round(b_, 3), BLUE, "0.000")
-            put(h, f"F{r}", f"=INDEX({ug}!$I${U['e0']}:$I${U['e1']},MATCH(A{r},{ug}!$A${U['e0']}:$A${U['e1']},0))", GREEN, "0.0")
-            put(h, f"G{r}", f'=_xlfn.MINIFS({rg},{ag},">="&D{r},{ag},"<="&E{r})', GREEN, "0.0")
-            put(h, f"H{r}", f"=MIN(7,MAX(2.5,7*(INDEX({Pm}$B${T1}:$B${T1e},MATCH({Pm}$B$4,{Pm}$A${T1}:$A${T1e},0))/B{r})^0.74))", BLK, "0.000")
-            put(h, f"I{r}", f"=ROUND(H{r},1)", BLK, "0.0")
-            put(h, f"J{r}", f'=ABS(AVERAGEIFS(Profil_{c.key}!$N${R0}:$N${R1},{ag},">="&(D{r}+0.25*(E{r}-D{r})),{ag},"<="&(E{r}-0.25*(E{r}-D{r}))))', GREEN, "0.0")
-            put(h, f"K{r}", f'=IF(ROUND(J{r},1)>=I{r}-1E-9,"zadovoljava","NE ZADOVOLJAVA")')
-            mm = f"MATCH(G{r},{Pm}$A${T1}:$A${T1e},1)"
-            put(h, f"L{r}", f"=IF(G{r}<={Pm}$A${T1},{Pm}$D${T1},IF(G{r}>={Pm}$A${T1e},{Pm}$D${T1e},INDEX({Pm}$D${T1}:$D${T1e},{mm})+(G{r}-INDEX({Pm}$A${T1}:$A${T1e},{mm}))*(INDEX({Pm}$D${T1}:$D${T1e},{mm}+1)-INDEX({Pm}$D${T1}:$D${T1e},{mm}))/(INDEX({Pm}$A${T1}:$A${T1e},{mm}+1)-INDEX({Pm}$A${T1}:$A${T1e},{mm}))))", BLK, "0.000")
-            put(h, f"M{r}", f"=MAX(2.5,(G{r}^2/(127*B{r})-L{r})*100)", BLK, "0.00"); put(h, f"N{r}", f"=G{r}^2/(127*B{r})-J{r}/100", BLK, "0.000")
-            put(h, f"O{r}", f'=IF(N{r}<=L{r}+1E-9,"zadovoljava","NE ZADOVOLJAVA")')
-            put(h, f"P{r}", f"=INDEX({Pm}$B${T1}:$B${T1e},MATCH({Pm}$B$4,{Pm}$A${T1}:$A${T1e},0))", GREEN, "0"); put(h, f"Q{r}", f'=IF(B{r}>=P{r},"da","NE – R < R_min(Vr)")')
+        if P.norma.kod != "MNE":
+            put(h, f"A{4 + len(c.units) + 1}", _TF('Provjere elemenata trase prema normi {0} (najmanji radijus, poprečni nagib, prijelaznice, vertikalni radijusi, nagibi) date su u Word elaboratu (poglavlje „Provjera elemenata trase prema normi”).', P.norma.kratko), BOLD)
+        else:
+            q0 = 4 + len(c.units) + 3
+            put(h, f"A{q0 - 2}", _T('PROVJERA POPREČNOG NAGIBA NA KRUŽNIM LUKOVIMA'), BOLD)
+            put(h, f"A{q0 - 1}", _T('ipk(Vr) = 7·(R_min(Vr)/R)^0,74 [%], 2,5 ≤ ipk ≤ 7; ip,potr = V²/(127R) − fR(V); f_pot = V²/(127R) − ip/100 ≤ fR(V). V = najmanja rezultirajuća brzina na luku (dio unutar granica).'), BLK)
+            hdr(h, q0, ["El. br.", "R [m]", "Smjer", _T('St. početka [m]'), "St. kraja [m]", "Vp,R [km/h]", _T('V rezultirajuća (min) [km/h]'), "ipk(Vr) [%]", "ipk zaokr. 0,1 [%]", "Primijenjeni ip [%]", "Uslov ip ≥ ipk(Vr)", "fR(V)", _T('ip,potr za V [%]'), "f_pot pri ip primijenjenom", "Uslov f_pot ≤ fR", "R_min(Vr) [m]", "Uslov R ≥ R_min(Vr)"]); h.row_dimensions[q0].height = 55
+            arcs = [e for e in c.axis.elems if e["typ"] == "KRUZNI_LUK" and min(e["s1"], c.SB) - max(e["s0"], c.SA) >= 20]
+            for i, e in enumerate(arcs):
+                r = q0 + 1 + i; a_ = max(e["s0"], c.SA); b_ = min(e["s1"], c.SB)
+                put(h, f"A{r}", e.get("kno", e["no"]), BLUE); put(h, f"B{r}", abs(e["R0"]), BLUE, "0.00"); put(h, f"C{r}", "desna" if e["R0"] > 0 else "lijeva", BLUE)
+                put(h, f"D{r}", round(a_, 3), BLUE, "0.000"); put(h, f"E{r}", round(b_, 3), BLUE, "0.000")
+                put(h, f"F{r}", f"=INDEX({ug}!$I${U['e0']}:$I${U['e1']},MATCH(A{r},{ug}!$A${U['e0']}:$A${U['e1']},0))", GREEN, "0.0")
+                put(h, f"G{r}", f'=_xlfn.MINIFS({rg},{ag},">="&D{r},{ag},"<="&E{r})', GREEN, "0.0")
+                put(h, f"H{r}", f"=MIN(7,MAX(2.5,7*(INDEX({Pm}$B${T1}:$B${T1e},MATCH({Pm}$B$4,{Pm}$A${T1}:$A${T1e},0))/B{r})^0.74))", BLK, "0.000")
+                put(h, f"I{r}", f"=ROUND(H{r},1)", BLK, "0.0")
+                put(h, f"J{r}", f'=ABS(AVERAGEIFS(Profil_{c.key}!$N${R0}:$N${R1},{ag},">="&(D{r}+0.25*(E{r}-D{r})),{ag},"<="&(E{r}-0.25*(E{r}-D{r}))))', GREEN, "0.0")
+                put(h, f"K{r}", f'=IF(ROUND(J{r},1)>=I{r}-1E-9,"zadovoljava","NE ZADOVOLJAVA")')
+                mm = f"MATCH(G{r},{Pm}$A${T1}:$A${T1e},1)"
+                put(h, f"L{r}", f"=IF(G{r}<={Pm}$A${T1},{Pm}$D${T1},IF(G{r}>={Pm}$A${T1e},{Pm}$D${T1e},INDEX({Pm}$D${T1}:$D${T1e},{mm})+(G{r}-INDEX({Pm}$A${T1}:$A${T1e},{mm}))*(INDEX({Pm}$D${T1}:$D${T1e},{mm}+1)-INDEX({Pm}$D${T1}:$D${T1e},{mm}))/(INDEX({Pm}$A${T1}:$A${T1e},{mm}+1)-INDEX({Pm}$A${T1}:$A${T1e},{mm}))))", BLK, "0.000")
+                put(h, f"M{r}", f"=MAX(2.5,(G{r}^2/(127*B{r})-L{r})*100)", BLK, "0.00"); put(h, f"N{r}", f"=G{r}^2/(127*B{r})-J{r}/100", BLK, "0.000")
+                put(h, f"O{r}", f'=IF(N{r}<=L{r}+1E-9,"zadovoljava","NE ZADOVOLJAVA")')
+                put(h, f"P{r}", f"=INDEX({Pm}$B${T1}:$B${T1e},MATCH({Pm}$B$4,{Pm}$A${T1}:$A${T1e},0))", GREEN, "0"); put(h, f"Q{r}", f'=IF(B{r}>=P{r},"da","NE – R < R_min(Vr)")')
         for cc in "ABCDEFGHIJKLMNOPQ": h.column_dimensions[cc].width = 15
     # ------------------------------------------------------------ Statistika
     s = wb.create_sheet("Statistika"); put(s, "A1", _T('STATISTIKA REZULTIRAJUĆIH PROFILA BRZINE'), BOLD)

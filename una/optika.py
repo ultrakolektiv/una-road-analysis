@@ -180,21 +180,32 @@ def build_md(P, par, out, pp, o, cfg, figs, att, name, template_mode=False):
     if not template_mode: A(_TF('---\ntitle: "ELABORAT OPTIČKIH ANALIZA"\nsubtitle: "{0}"\n---\n', proj))
     A("# Uvod\n")
     A(_TF('Optičke analize sprovedene su za usvojeno rješenje trase. Vozač svoje manevre podešava prema sadržaju u vidnom polju, pa je za svaku traku i svaki smjer vožnje numerički modelom trase (plan, niveleta, poprečni profil, prepreke uz kolovoz) određena raspoloživa preglednost. Proračun je urađen programom {0}; ulazna projektna brzina Vp preuzeta je iz vozno-dinamičke analize ( rezultirajući profil projektne brzine).\n', APP_NAME))
-    A(_TF('Oko vozača je {0} m iznad nivelete, a visina predmeta {1} (za zaustavnu preglednost i preticanje{2}). Zrake preglednosti polaze od ose oka vozača, na rastojanju od ose kolovoza prema usvojenom ofsetu.\n', fm(par['h_oka'],2), _T('h2 prema Tabeli 29 Smjernica (0–0,15 m, zavisi od brzine Vp)') if par['h_auto'] else fm(par['h_prepreke'],2) + ' m', _T('; za preticanje zadato ') + fm(o['h_predmeta_preticanje'],2) + ' m' if o['h_predmeta_preticanje'] is not None else ''))
+    NM = par.get('_norma'); nmne = NM is not None and NM.kod != 'MNE'
+    if not nmne:
+        A(_TF('Oko vozača je {0} m iznad nivelete, a visina predmeta {1} (za zaustavnu preglednost i preticanje{2}). Zrake preglednosti polaze od ose oka vozača, na rastojanju od ose kolovoza prema usvojenom ofsetu.\n', fm(par['h_oka'],2), _T('h2 prema Tabeli 29 Smjernica (0–0,15 m, zavisi od brzine Vp)') if par['h_auto'] else fm(par['h_prepreke'],2) + ' m', _T('; za preticanje zadato ') + fm(o['h_predmeta_preticanje'],2) + ' m' if o['h_predmeta_preticanje'] is not None else ''))
+    else:
+        A(_TF('Oko vozača je {0} m iznad kolovoza, a predmet (prepreka) {1} m iznad kolovoza, prema normi {2}. Zrake preglednosti polaze od oka vozača u traci.\n', fm(par['h_oka'], 2), fm(NM.h_pred(100.0), 2), NM.kratko))
     _ofs = next((float(sp["ofset"]) for sec_ in cfg.get("sekcije", []) for sp in sec_.values() if isinstance(sp, dict) and sp.get("ofset") not in (None, "")), None)
-    if _ofs: A(_TF('Putanja oka vozača je u sredini vozne trake, {0} m od razdjelne linije (širina vozne trake {1} m, iz poprečnog profila koridora); ivična i zaustavna traka ne pomjeraju putanju oka.\n', fm(_ofs, 2), fm(2 * _ofs, 2)))
+    if _ofs and nmne and NM.oko[0] == "od_lijeve_ivice":
+        A(_TF('Putanja oka vozača je {0} m od lijeve ivice vozne trake, prema normi {1} (širina vozne trake {2} m, iz poprečnog profila koridora); ivična i zaustavna traka ne pomjeraju putanju oka.\n', fm(NM.oko[1], 2), NM.kratko, fm(2 * _ofs, 2)))
+    elif _ofs: A(_TF('Putanja oka vozača je u sredini vozne trake, {0} m od razdjelne linije (širina vozne trake {1} m, iz poprečnog profila koridora); ivična i zaustavna traka ne pomjeraju putanju oka.\n', fm(_ofs, 2), fm(2 * _ofs, 2)))
     A(_T('# Zahtijevana preglednost, Pzp = f(Vp)\n'))
-    RS = False   # Pzp/Pz uvijek po Crtežu 52 BiH Smjernica
-    A(_T('Da bi se ostvarila brzina veća od računske, na svakom mjestu trase mora biti obezbijeđena preglednost koja zavisi od projektne brzine Vp i stvarnog podužnog nagiba (zahtijevana preglednost Pzp). Mora biti ispunjen uslov **Pzp ≥ Pz**, gdje je Pz zaustavna preglednost u funkciji računske brzine deonice. ')
-      + (_T('Pzp se određuje u svakom presjeku trase na osnovu projektne brzine Vp, interpolacijom tabele 4-01 Pravilnika (Prilog 2); dijagram Pzp = f(Vp, iN) (slika 4-01) nije ugrađen, pa se uticaj nagiba ne uzima u obzir. ') if RS else _T('Pzp se određuje u svakom presjeku trase na osnovu projektne brzine Vp i podužnog nagiba u smjeru vožnje, očitavanjem iz dijagrama Crtež 52 (skraćena zaustavna preglednost, fT50 %). '))
-      + _TF('Dodatak na očitanu vrijednost: {0} m. Pzp se primjenjuje pri projektovanju saobraćajno-tehničke opreme, uređenju putnog pojasa i za provjeru elemenata plana i profila.\n', fm(par['dodatak_L'],0)))
-    A(tab(_T('Zahtijevana preglednost Pzp u funkciji projektne brzine Vp i podužnog nagiba')))
-    gs = [-8, -4, 0, 4, 8]
-    A(table(["Vp [km/h]"] + [f"i = {g:+d} %" for g in gs], [[fm(v)] + [fm(pg.lzn(v, g, par) + par["dodatak_L"]) for g in gs] for v in range(40, int(max(P.Vr, 100)) + 21, 10)]))
-    if RS:
-        A(tab(_T('Zaustavna preglednost Pz u funkciji računske brzine deonice (Pravilnik, tabela 4-01)')))
-        A(table(["Vri [km/h]"] + [str(v) for v in pg.PZ_RS_V], [["Pz [m]"] + [str(v) for v in pg.PZ_RS]]))
-    A(_TF('Za računsku brzinu Vr = {0} km/h zaustavna preglednost je Pz = {1} m', fm(P.Vr), fm(pg.lzn(P.Vr, 0, par) + par['dodatak_L'])) + (_T(' (Pravilnik, tabela 4-01).') if RS else _T(' (Crtež 52, nagib 0 %).')) + "\n")
+    if not nmne:
+        RS = False   # Pzp/Pz uvijek po Crtežu 52 BiH Smjernica
+        A(_T('Da bi se ostvarila brzina veća od računske, na svakom mjestu trase mora biti obezbijeđena preglednost koja zavisi od projektne brzine Vp i stvarnog podužnog nagiba (zahtijevana preglednost Pzp). Mora biti ispunjen uslov **Pzp ≥ Pz**, gdje je Pz zaustavna preglednost u funkciji računske brzine deonice. ')
+          + (_T('Pzp se određuje u svakom presjeku trase na osnovu projektne brzine Vp, interpolacijom tabele 4-01 Pravilnika (Prilog 2); dijagram Pzp = f(Vp, iN) (slika 4-01) nije ugrađen, pa se uticaj nagiba ne uzima u obzir. ') if RS else _T('Pzp se određuje u svakom presjeku trase na osnovu projektne brzine Vp i podužnog nagiba u smjeru vožnje, očitavanjem iz dijagrama Crtež 52 (skraćena zaustavna preglednost, fT50 %). '))
+          + _TF('Dodatak na očitanu vrijednost: {0} m. Pzp se primjenjuje pri projektovanju saobraćajno-tehničke opreme, uređenju putnog pojasa i za provjeru elemenata plana i profila.\n', fm(par['dodatak_L'],0)))
+        A(tab(_T('Zahtijevana preglednost Pzp u funkciji projektne brzine Vp i podužnog nagiba')))
+        gs = [-8, -4, 0, 4, 8]
+        A(table(["Vp [km/h]"] + [f"i = {g:+d} %" for g in gs], [[fm(v)] + [fm(pg.lzn(v, g, par) + par["dodatak_L"]) for g in gs] for v in range(40, int(max(P.Vr, 100)) + 21, 10)]))
+        if RS:
+            A(tab(_T('Zaustavna preglednost Pz u funkciji računske brzine deonice (Pravilnik, tabela 4-01)')))
+            A(table(["Vri [km/h]"] + [str(v) for v in pg.PZ_RS_V], [["Pz [m]"] + [str(v) for v in pg.PZ_RS]]))
+        A(_TF('Za računsku brzinu Vr = {0} km/h zaustavna preglednost je Pz = {1} m', fm(P.Vr), fm(pg.lzn(P.Vr, 0, par) + par['dodatak_L'])) + (_T(' (Pravilnik, tabela 4-01).') if RS else _T(' (Crtež 52, nagib 0 %).')) + "\n")
+    else:
+        from . import norme_report as _nr
+        A(tab(_TF('Zahtijevana zaustavna preglednost Pzp prema normi {0} u funkciji brzine Vp i podužnog nagiba', NM.kratko)))
+        A(_nr.optika_pz_md(NM, par, fm, table, {}))
     vrs = sorted({round(float(v), 1) for R_ in out["vp"].values() if "vr" in R_["A"] for v in R_["A"]["vr"]} - {round(float(P.Vr), 1)})
     if vrs: A(_T('U zonama računske brzine zahtijevana zaustavna preglednost i preticajna preglednost određuju se za računsku brzinu zone: ') + "; ".join(_TF('Vr = {0} km/h – Pz = {1} m', fm(v), fm(pg.lzn(v, 0, par) + par['dodatak_L'])) for v in vrs) + ".\n")
     A(_T('# Raspoloživa i preticajna preglednost\n'))
@@ -308,7 +319,10 @@ def build_md(P, par, out, pp, o, cfg, figs, att, name, template_mode=False):
     A(table(["Br.", "Naziv priloga", "Razmjera", "Format", _T('Datoteka')], [[a, b, c, d, e] for a, b, c, d, e in att]))
     seg("C")
     A(_T('## Korištena regulativa\n'))
-    A(_T('1. Smjernice za projektovanje, građenje, održavanje i nadzor na putevima u BiH – Geometrijski elementi (1-1-3), tačka 4.2.5 Preglednost pri preticanju, Tabela 8.\n2. Pravilnik o uslovima koje sa aspekta bezbjednosti saobraćaja moraju da ispunjavaju putni objekti i drugi elementi javnog puta (Sl. glasnik RS 50/2011), Prilog 1 tač. 6.1.3 i Prilog 2.\n3. Smjernice za projektovanje puteva u Republici Srbiji – Projektni elementi puta (JP Putevi Srbije), Tabela 4.2.4.\n4. Stančerić, I., Majstorović, I., Stepan, Ž., Bezina, Š.: Influence of Roadside Safety Barriers on Available Sight Distance, Transportation Research Procedia 91 (2025) 600–607.\n5. Stančerić, I., Majstorović, I., Stepan, Ž.: Assessing the Impact of Roadside and Median Safety Barriers on Available Sight Distance on Croatian Motorways, Infrastructures 11 (2026) 316.\n'))
+    if nmne:
+        A("\n".join(f"{n_ + 1}. {t_}" for n_, t_ in enumerate(NM.izvori)) + "\n")
+    else:
+        A(_T('1. Smjernice za projektovanje, građenje, održavanje i nadzor na putevima u BiH – Geometrijski elementi (1-1-3), tačka 4.2.5 Preglednost pri preticanju, Tabela 8.\n2. Pravilnik o uslovima koje sa aspekta bezbjednosti saobraćaja moraju da ispunjavaju putni objekti i drugi elementi javnog puta (Sl. glasnik RS 50/2011), Prilog 1 tač. 6.1.3 i Prilog 2.\n3. Smjernice za projektovanje puteva u Republici Srbiji – Projektni elementi puta (JP Putevi Srbije), Tabela 4.2.4.\n4. Stančerić, I., Majstorović, I., Stepan, Ž., Bezina, Š.: Influence of Roadside Safety Barriers on Available Sight Distance, Transportation Research Procedia 91 (2025) 600–607.\n5. Stančerić, I., Majstorović, I., Stepan, Ž.: Assessing the Impact of Roadside and Median Safety Barriers on Available Sight Distance on Croatian Motorways, Infrastructures 11 (2026) 316.\n'))
     return "".join(x.rstrip("\n") + "\n\n" for x in md)
 
 

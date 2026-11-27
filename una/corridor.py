@@ -1052,6 +1052,13 @@ def harmonize(cfg, R, log=print):
                 log(_TF("Koridor → proračun: sekcija {0} ({1}): širina trake {2} → {3:.2f} m.", sec.get("od"), r, old[0], gg["e"]))
             if gg.get("wv"):                                         # oko vozača na sredini VOZNE trake (bez ivične / zaustavne trake)
                 sp["ofset"] = round(gg["wv"] / 2, 3)
+                from . import norme as _nm
+                try: ok_ = _nm.get(cfg).oko
+                except ValueError: ok_ = ("sredina", None)
+                if ok_[0] == "od_lijeve_ivice":                      # npr. 3.1-IC: oko 1,50 m od lijeve ivice SVAKE trake
+                    sp["ofset_desno"] = round(float(ok_[1]), 3); sp["ofset_lijevo"] = round(gg["wv"] - float(ok_[1]), 3)
+                else:
+                    sp.pop("ofset_desno", None); sp.pop("ofset_lijevo", None)
                 log(_TF("Koridor → proračun: sekcija {0} ({1}): vozna traka {2:.2f} m – oko vozača {3:.3f} m od razdjelne linije (sredina vozne trake).", sec.get("od"), r, gg["wv"], gg["wv"] / 2))
     e = max((v["e"] for v in geo.values() if not v["central"]), default=3.85)
     pc = cfg.setdefault("preglednost", {"ukljuci": True})

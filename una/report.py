@@ -4,7 +4,7 @@ import math, os, re, shutil, subprocess, tempfile
 import numpy as np
 from .texts import SYM, LIT
 from .engine import TIPOVI
-from . import engine
+from . import engine, norme_report
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LAST_REG = []
@@ -122,6 +122,7 @@ def legende(txt, legt):
             st = b.strip()
             if st.startswith("$$") and st.endswith("$$") and len(st) > 4:
                 res.append(b); grp.append(st); continue
+            if grp and st.startswith(_T('gdje je:')): grp.clear()           # legenda je već napisana uz formulu
             flush(); res.append(b)
         flush(); out.append("\n\n".join(res))
     txt = "".join(out)
@@ -196,6 +197,7 @@ def build_report(P, sections, cases, axes, fw, bw, has_caps, F, cfg, outdir, log
         return _TF('**Tabela {0} – {1}**\n\n', tn[0], title)
     Vr, maxVr, a_, d_ = P.Vr, P.maxVr, P.a, P.d
     Rmin_Vr = P.RminVr(); fRVr = P.fRv(Vr)
+    NM = P.norma; mne = NM.kod == "MNE"; NLIT = {} if mne else norme_report.lit_brojevi(NM, len(LIT))
     proj = cfg.get("projekat", _T('Dionica'))
     chains = [(ch, _T('smjer rastuće stacionaže')) for ch in (fw,) if ch] + [(ch, _T('suprotno smjeru stacionaže')) for ch in (bw,) if ch]
     s_lo = min(c.SA for c in cases); s_hi = max(c.SB for c in cases)
@@ -278,53 +280,57 @@ def build_report(P, sections, cases, axes, fw, bw, has_caps, F, cfg, outdir, log
           [[ax.name, os.path.basename(ax.files[0]), os.path.basename(ax.files[1]), os.path.basename(ax.files[2]), len(ax.elems), fm(ax.length, 3), f"{fm(ax.s_min, 1)} – {fm(ax.s_max, 1)}",
             fm(max(abs(ax.end_err[0]), abs(ax.end_err[1])) * 1000, 0), fm(ax.K, 3) + (" / " + fm(ax.K_file, 3) if ax.K_file else ""), "–" if ax.vdev is None else fm(ax.vdev * 1000, 0)] for ax in axes], ["l"] * 4 + ["c"] * 6))
     A(_TF('Kao provjera ispravnosti preuzimanja podataka, osovine su rekonstruisane numeričkom integracijom elemenata (odstupanje krajnje tačke od ispisa dato je u tabeli), a karakteristika krivine iz ispisa poredi se sa izračunatom. Uzdužni profili su rekonstruisani iz tablica prelomnih tačaka (stacionaža, kota, radijus vertikalne krivine, nagib poslije prelomne tačke, početak i kraj krivine); rekonstruisane kote porede se sa kotama osovine u ispisu poprečnih profila (kolona „Nivelete”).\n\nPoprečni nagib kolovoza za provjeru na krivinama očitava se sa vanjske trake lijeve strane kolovoza; konvencija: pozitivan nagib raste od osovine ka spolja, a nagib desne strane je u ispisima jednak negativnom nagibu lijeve strane (maksimalna razlika |L + D| u ispisima: {0}). Poprečni nagib se koristi samo u provjerama na kružnim lukovima (poglavlje 4.3) i ne ulazi u profil brzine, vrijeme i potrošnju goriva.\n\nProračun je izvršen na mreži Δs = {1} m (u zadnjem koraku sekcije korak može biti kraći).\n', ', '.join(f'{ax.name} {fm(ax.cs_mirror, 3)} %' for ax in axes), fm(P.korak, 0)))
-    A(_T('\n## Metoda određivanja projektne brzine V~p~ (V85) – srpske smjernice\n'))
-    A(T(_T('Za određivanje brzine V85 primijenjena je metoda iz **Pravilnika o uslovima koje javni putevi izvan naselja moraju da ispunjavaju sa aspekta bezbjednosti saobraćaja (Sl. glasnik RS 50/2011), Prilog 2** [1], uz **Priručnik za projektovanje puteva u Republici Srbiji (Putevi Srbije), dio 4.0** [2] (model vožnje). Prema tim dokumentima projektna brzina V~p~ nije zadana unaprijed, već se dobija kao *posljedica* usvojenih elemenata geometrije, u rasponu\n\n$$V_{ri} \\le V_p \\le \\max V_r, \\qquad \\max V_r = V_r + <<dm>>\\ \\text{km/h}$$\n\nNajveća brzina na pravcu je max V~r~, odnosno V~ri~ + <<dm>> km/h, pri čemu se ta vrijednost poredi s max V~r~ iz tabele 3-04 Priloga 2 i ne smije je prekoračiti<<tab34>>.\n\nRezultirajući profil V~p~ konstruiše se po stacionaži na sljedeći način:\n\n1. za svaki kružni luk iz zakonitosti **V~p~ – R** određuje se brzina koju vozač ostvaruje u krivini; na pravcima je ciljna brzina max V~r~;\n2. iz zakonitosti **V~p~ – i~N~** (uticaj podužnog nagiba) određuje se ciljna brzina u zavisnosti od nagiba nivelete u smjeru vožnje;\n3. mjerodavna ciljna brzina je manja od te dvije (i od eventualnog ograničenja brzine u scenariju);\n4. ciljna brzina se „glača" modelom vožnje sa ubrzanjem a = <<a>> m/s² i usporenjem d = <<d>> m/s² (nominalno a = d = 0,8 m/s², a put promjene brzine određen je obrascem iz slike 3-09: L = 0,1·V~sr~·ΔV, što odgovara a = d = 0,77 m/s²);\n5. na tako dobijenom profilu određuju se statistički pokazatelji (V~p,sr~, σ, D~h~) i usklađenost susjednih elemenata ΔV~p~.\n\nProfil se konstruiše posebno za svaki smjer vožnje: u smjeru rastuće stacionaže i u smjeru opadajuće stacionaže (podužni nagib i~N~ se uzima sa predznakom u smjeru vožnje, + uzbrdo). Slučajevi (dionice) u istom smjeru vožnje lančano se nastavljaju na granicama sekcija: brzina na kraju jedne dionice je ulazna brzina sljedeće (zadovoljavaju se i ubrzanje i usporenje kroz granicu). Na ulazu u trasu pretpostavljena je slobodna vožnja sa <<ve>> km/h.\n\n**Napomena o zakonitostima.** Zakonitosti V~p~ – R i V~p~ – i~N~ su u Prilogu 2 pravilnika [1] date grafički (slike 3-07 i 3-08): (a) za V~p~ – R – primijenjena je linearna interpolacija tablice minimalnih radijusa R~min~(V~ri~), izračunatih obrascem sa slike 3-07, R~min~ = V~ri~² / (127·(f~R~(V) + i~pk,max~)), sa i~pk,max~ = 7 % i f~R~ iz tabele 3-05, ograničena na max V~r~; (b) za V~p~ – i~N~ – tablica je očitana s dijagrama na slici 3-08 (tačnost očitanja oko ±5 km/h) [4]. Obje zakonitosti su u radnoj knjizi ulazni podaci (list *Parametri*) i mogu se zamijeniti preciznije očitanim vrijednostima bez promjene ostalih formula. Rezultati poglavlja 4 zavise od ovih tablica, pa se preporučuje kontrola očitanih vrijednosti prema originalnim dijagramima.'),
-           dm=fm(P.dodatak_maxVr, 0), tab34=(_TF('; za ovaj put max V~r~ prema tabeli 3-04 iznosi {0} km/h, pa je max V~r~ = min(V~r~ + {1}; {2}) = {3} km/h', fm(P.maxVr_tab, 0), fm(P.dodatak_maxVr, 0), fm(P.maxVr_tab, 0), fm(maxVr, 0)) if P.maxVr_tab not in (None, '', 0) else ''), mx=fm(maxVr, 0), a=fm(a_, 2), d=fm(d_, 2), ve=fm(P.ulazna_brzina, 0)))
-    A(_T("*Pojašnjenje:* V85 je brzina koju ne prekoračuje 85 % putničkih vozila u slobodnom saobraćajnom toku, na čistom i vlažnom kolovozu. Polazi se od zapažanja da vozač ne bira brzinu prema propisanoj računskoj brzini, nego prema onome što vidi i osjeća na putu: prvenstveno prema zakrivljenosti trase i podužnom nagibu. Zato se V~p~ ne zadaje, nego se dobija iz geometrije, a uslov V~ri~ ≤ V~p~ ≤ max V~r~ [1] osigurava da elementi trase odgovaraju brzini koju će vozači stvarno voziti. Isti pristup (V85 kao mjerodavna brzina i usklađenost elemenata) koriste i njemačke smjernice [6].\n"))
-    A("\n### Zakonitost V~p~ – R\n")
-    A(_T("*Pojašnjenje:* Zakonitost V~p~ – R proizlazi iz ravnoteže sila na vozilo u krivini. Centrifugalnu silu, koja raste s kvadratom brzine, a opada s radijusom, preuzimaju poprečni nagib kolovoza i bočno trenje između pneumatika i kolovoza: V²/(127·R) = f~R~ + i~p~/100. Dopušteni koeficijent bočnog trenja f~R~ opada s brzinom, jer se pri većim brzinama ostavlja veća rezerva prianjanja. Iz tog uslova, uz najveći poprečni nagib od 7 %, dobija se najmanji radijus R~min~ za svaku računsku brzinu (tabela iz Priloga 2 [1]); obrnuto, za poznat radijus ista tabela daje brzinu koju luk dopušta.\n"))
-    A(_T('Tabela ') + str(tn[0] + 1) + _T(' sadrži podatke iz Priloga 2 pravilnika: minimalne radijuse horizontalnih krivina i koeficijente trenja za računske brzine V~r~.\n\n'))
-    A(newtab(_T('Minimalni radijusi (obrazac sa slike 3-07, i~pk,max~ = 7 %) i koeficijenti trenja (tabela 3-05 Priloga 2 pravilnika [1])'), _T('V~r~ – računska brzina; R~min~ – najmanji radijus; f~T~, f~R~ – dopušteni podužni i bočni koeficijent trenja.')))
-    A(tbl(["V~r~ [km/h]"] + [fm(x, 0) for x in P.Vr_tab], [["R~min~ [m]"] + [fm(x, 1) for x in P.Rmin_tab], [_T('f~T~ (podužno)')] + [fm(x) for x in P.fT], [_T('f~R~ (poprečno)')] + [fm(x) for x in P.fR]]))
-    A(_T('Brzina za proizvoljni radijus R između tabličnih vrijednosti R~j~ i R~j+1~ dobija se linearnom interpolacijom:\n\n$$V_p(R) = V_j + \\frac{R - R_j}{R_{j+1} - R_j}\\,(V_{j+1} - V_j) \\le \\max V_r$$\n'))
-    allarcs = [(c, ar) for c in uniq for ar in ARC[c.key]]
-    if allarcs:
-        c0, ar0 = min(allarcs, key=lambda x: x[1]["vpR"])
-        br = bracket(P.Rmin_tab, P.Vr_tab, ar0["R"])
-        if br and br[5] <= maxVr:
-            j, R1, R2, V1, V2, y = br
-            A(_TF('Npr. za krivinu br. {0} ({1}, R = {2} m, st. {3} – {4}) linearnom interpolacijom između R = {5} m i R = {6} m dobija se V~p,R~ = {7} km/h.\n', ar0["no"], c0.axis.name, fm(ar0["R"], 1), fm(ar0["s0"], 1), fm(ar0["s1"], 1), fm(R1, 0), fm(R2, 0), fm(y, 1)))
+    allarcs = [(c, ar) for c in uniq for ar in ARC[c.key]]; gl = []
+    if mne:
+        A(_T('\n## Metoda određivanja projektne brzine V~p~ (V85) – srpske smjernice\n'))
+        A(T(_T('Za određivanje brzine V85 primijenjena je metoda iz **Pravilnika o uslovima koje javni putevi izvan naselja moraju da ispunjavaju sa aspekta bezbjednosti saobraćaja (Sl. glasnik RS 50/2011), Prilog 2** [1], uz **Priručnik za projektovanje puteva u Republici Srbiji (Putevi Srbije), dio 4.0** [2] (model vožnje). Prema tim dokumentima projektna brzina V~p~ nije zadana unaprijed, već se dobija kao *posljedica* usvojenih elemenata geometrije, u rasponu\n\n$$V_{ri} \\le V_p \\le \\max V_r, \\qquad \\max V_r = V_r + <<dm>>\\ \\text{km/h}$$\n\nNajveća brzina na pravcu je max V~r~, odnosno V~ri~ + <<dm>> km/h, pri čemu se ta vrijednost poredi s max V~r~ iz tabele 3-04 Priloga 2 i ne smije je prekoračiti<<tab34>>.\n\nRezultirajući profil V~p~ konstruiše se po stacionaži na sljedeći način:\n\n1. za svaki kružni luk iz zakonitosti **V~p~ – R** određuje se brzina koju vozač ostvaruje u krivini; na pravcima je ciljna brzina max V~r~;\n2. iz zakonitosti **V~p~ – i~N~** (uticaj podužnog nagiba) određuje se ciljna brzina u zavisnosti od nagiba nivelete u smjeru vožnje;\n3. mjerodavna ciljna brzina je manja od te dvije (i od eventualnog ograničenja brzine u scenariju);\n4. ciljna brzina se „glača" modelom vožnje sa ubrzanjem a = <<a>> m/s² i usporenjem d = <<d>> m/s² (nominalno a = d = 0,8 m/s², a put promjene brzine određen je obrascem iz slike 3-09: L = 0,1·V~sr~·ΔV, što odgovara a = d = 0,77 m/s²);\n5. na tako dobijenom profilu određuju se statistički pokazatelji (V~p,sr~, σ, D~h~) i usklađenost susjednih elemenata ΔV~p~.\n\nProfil se konstruiše posebno za svaki smjer vožnje: u smjeru rastuće stacionaže i u smjeru opadajuće stacionaže (podužni nagib i~N~ se uzima sa predznakom u smjeru vožnje, + uzbrdo). Slučajevi (dionice) u istom smjeru vožnje lančano se nastavljaju na granicama sekcija: brzina na kraju jedne dionice je ulazna brzina sljedeće (zadovoljavaju se i ubrzanje i usporenje kroz granicu). Na ulazu u trasu pretpostavljena je slobodna vožnja sa <<ve>> km/h.\n\n**Napomena o zakonitostima.** Zakonitosti V~p~ – R i V~p~ – i~N~ su u Prilogu 2 pravilnika [1] date grafički (slike 3-07 i 3-08): (a) za V~p~ – R – primijenjena je linearna interpolacija tablice minimalnih radijusa R~min~(V~ri~), izračunatih obrascem sa slike 3-07, R~min~ = V~ri~² / (127·(f~R~(V) + i~pk,max~)), sa i~pk,max~ = 7 % i f~R~ iz tabele 3-05, ograničena na max V~r~; (b) za V~p~ – i~N~ – tablica je očitana s dijagrama na slici 3-08 (tačnost očitanja oko ±5 km/h) [4]. Obje zakonitosti su u radnoj knjizi ulazni podaci (list *Parametri*) i mogu se zamijeniti preciznije očitanim vrijednostima bez promjene ostalih formula. Rezultati poglavlja 4 zavise od ovih tablica, pa se preporučuje kontrola očitanih vrijednosti prema originalnim dijagramima.'),
+               dm=fm(P.dodatak_maxVr, 0), tab34=(_TF('; za ovaj put max V~r~ prema tabeli 3-04 iznosi {0} km/h, pa je max V~r~ = min(V~r~ + {1}; {2}) = {3} km/h', fm(P.maxVr_tab, 0), fm(P.dodatak_maxVr, 0), fm(P.maxVr_tab, 0), fm(maxVr, 0)) if P.maxVr_tab not in (None, '', 0) else ''), mx=fm(maxVr, 0), a=fm(a_, 2), d=fm(d_, 2), ve=fm(P.ulazna_brzina, 0)))
+        A(_T("*Pojašnjenje:* V85 je brzina koju ne prekoračuje 85 % putničkih vozila u slobodnom saobraćajnom toku, na čistom i vlažnom kolovozu. Polazi se od zapažanja da vozač ne bira brzinu prema propisanoj računskoj brzini, nego prema onome što vidi i osjeća na putu: prvenstveno prema zakrivljenosti trase i podužnom nagibu. Zato se V~p~ ne zadaje, nego se dobija iz geometrije, a uslov V~ri~ ≤ V~p~ ≤ max V~r~ [1] osigurava da elementi trase odgovaraju brzini koju će vozači stvarno voziti. Isti pristup (V85 kao mjerodavna brzina i usklađenost elemenata) koriste i njemačke smjernice [6].\n"))
+        A("\n### Zakonitost V~p~ – R\n")
+        A(_T("*Pojašnjenje:* Zakonitost V~p~ – R proizlazi iz ravnoteže sila na vozilo u krivini. Centrifugalnu silu, koja raste s kvadratom brzine, a opada s radijusom, preuzimaju poprečni nagib kolovoza i bočno trenje između pneumatika i kolovoza: V²/(127·R) = f~R~ + i~p~/100. Dopušteni koeficijent bočnog trenja f~R~ opada s brzinom, jer se pri većim brzinama ostavlja veća rezerva prianjanja. Iz tog uslova, uz najveći poprečni nagib od 7 %, dobija se najmanji radijus R~min~ za svaku računsku brzinu (tabela iz Priloga 2 [1]); obrnuto, za poznat radijus ista tabela daje brzinu koju luk dopušta.\n"))
+        A(_T('Tabela ') + str(tn[0] + 1) + _T(' sadrži podatke iz Priloga 2 pravilnika: minimalne radijuse horizontalnih krivina i koeficijente trenja za računske brzine V~r~.\n\n'))
+        A(newtab(_T('Minimalni radijusi (obrazac sa slike 3-07, i~pk,max~ = 7 %) i koeficijenti trenja (tabela 3-05 Priloga 2 pravilnika [1])'), _T('V~r~ – računska brzina; R~min~ – najmanji radijus; f~T~, f~R~ – dopušteni podužni i bočni koeficijent trenja.')))
+        A(tbl(["V~r~ [km/h]"] + [fm(x, 0) for x in P.Vr_tab], [["R~min~ [m]"] + [fm(x, 1) for x in P.Rmin_tab], [_T('f~T~ (podužno)')] + [fm(x) for x in P.fT], [_T('f~R~ (poprečno)')] + [fm(x) for x in P.fR]]))
+        A(_T('Brzina za proizvoljni radijus R između tabličnih vrijednosti R~j~ i R~j+1~ dobija se linearnom interpolacijom:\n\n$$V_p(R) = V_j + \\frac{R - R_j}{R_{j+1} - R_j}\\,(V_{j+1} - V_j) \\le \\max V_r$$\n'))
+        allarcs = [(c, ar) for c in uniq for ar in ARC[c.key]]
+        if allarcs:
+            c0, ar0 = min(allarcs, key=lambda x: x[1]["vpR"])
+            br = bracket(P.Rmin_tab, P.Vr_tab, ar0["R"])
+            if br and br[5] <= maxVr:
+                j, R1, R2, V1, V2, y = br
+                A(_TF('Npr. za krivinu br. {0} ({1}, R = {2} m, st. {3} – {4}) linearnom interpolacijom između R = {5} m i R = {6} m dobija se V~p,R~ = {7} km/h.\n', ar0["no"], c0.axis.name, fm(ar0["R"], 1), fm(ar0["s0"], 1), fm(ar0["s1"], 1), fm(R1, 0), fm(R2, 0), fm(y, 1)))
+            else:
+                A(_TF('Na svim kružnim lukovima najmanji radijus je R = {0} m (osovina {1}, krivina br. {2}), što daje V~p,R~ = {3} km/h (ograničenje max V~r~ = {4} km/h).\n', fm(ar0['R'], 1), c0.axis.name, ar0['no'], fm(ar0['vpR'], 1), fm(maxVr, 0)))
+            lim = [(c, ar) for c, ar in allarcs if ar["vpR"] < ar["vmx"] - 1e-6 or (ar["reg"] and P.vpR(ar["R"]) < P.maxVr - 1e-6)]
+            if lim:
+                A(_T('Lukovi kod kojih zakonitost V~p~ – R ograničava brzinu: ') + "; ".join(_TF('{0}, krivina br. {1} (R = {2} m, st. {3} – {4}) – V~p,R~ = {5} km/h', c.axis.name, ar['no'], fm(ar['R'], 2), fm(ar['s0'], 1), fm(ar['s1'], 1), fm(min(ar['vpR'], P.vpR(ar['R'])) if not ar['reg'] else P.vpR(ar['R']), 1)) for c, ar in lim) + _TF('. Svi ostali kružni lukovi imaju V~p,R~ = {0} km/h (ograničenje max V~r~).\n', fm(maxVr, 0)))
+            else:
+                A(_TF('Nijedan kružni luk ne ograničava brzinu ispod max V~r~ = {0} km/h.\n', fm(maxVr, 0)))
+        A("\n### Zakonitost V~p~ – i~N~\n")
+        A(_T("*Pojašnjenje:* Na velikim podužnim nagibima vozači smanjuju brzinu: na usponu zbog slabijeg ubrzanja i otpora nagiba, a na padu zbog dužeg zaustavnog puta i osjećaja sigurnosti. Dijagram iz Priloga 2 pravilnika [4] pokazuje najveću brzinu koja se može očekivati za dati nagib; ta brzina se poredi s brzinom iz zakonitosti V~p~ – R, a mjerodavna je manja od njih.\n"))
+        A(newtab(_T('Najveća brzina u zavisnosti od podužnog nagiba (tablica sastavljena na osnovu dijagrama iz Priloga 2 pravilnika, slika 3-08 [4])'), _T('i~N~ – podužni nagib; V~p~(i~N~) – najveća brzina za dati nagib.')))
+        A(tbl(["i~N~ [%]"] + [fm(x, 1) for x in P.iN_tab], [["V~p~(i~N~) [km/h]"] + [fm(x, 0) for x in P.ViN_tab]]))
+        A(_T('Najveći podužni nagibi nivelete: ') + "; ".join(f"{c.key} ({c.label}) {fm(maxG[c.key], 3)} %" for c in cases) + ".\n")
+        gl = [(c, int(np.argmin(c.VPG))) for c in cases if c.VPG.min() < maxVr - 1e-6]
+        if gl:
+            c, i = min(gl, key=lambda x: x[0].VPG[x[1]]); g = c.sg * c.G[i]; br = bracket(P.iN_tab, P.ViN_tab, g)
+            txt = _TF('Zakonitost V~p~ – i~N~ ograničava brzinu u slučajevima: {0}; najnepovoljnije u slučaju {1} ({2}), gdje nagib u smjeru vožnje dostiže {3} %', ', '.join(sorted({x.key for x, _ in gl})), c.key, c.label, fm(g, 3))
+            if br:
+                j, g1, g2, v1, v2, y = br
+                txt += _TF(', što daje V~p~(i~N~) = {0} km/h.\n', fm(y, 1))
+            A(txt + _T('\nZbog toga je potvrda izvora tablice V~p~(i~N~) posebno važna za te dionice.\n'))
         else:
-            A(_TF('Na svim kružnim lukovima najmanji radijus je R = {0} m (osovina {1}, krivina br. {2}), što daje V~p,R~ = {3} km/h (ograničenje max V~r~ = {4} km/h).\n', fm(ar0['R'], 1), c0.axis.name, ar0['no'], fm(ar0['vpR'], 1), fm(maxVr, 0)))
-        lim = [(c, ar) for c, ar in allarcs if ar["vpR"] < ar["vmx"] - 1e-6 or (ar["reg"] and P.vpR(ar["R"]) < P.maxVr - 1e-6)]
-        if lim:
-            A(_T('Lukovi kod kojih zakonitost V~p~ – R ograničava brzinu: ') + "; ".join(_TF('{0}, krivina br. {1} (R = {2} m, st. {3} – {4}) – V~p,R~ = {5} km/h', c.axis.name, ar['no'], fm(ar['R'], 2), fm(ar['s0'], 1), fm(ar['s1'], 1), fm(min(ar['vpR'], P.vpR(ar['R'])) if not ar['reg'] else P.vpR(ar['R']), 1)) for c, ar in lim) + _TF('. Svi ostali kružni lukovi imaju V~p,R~ = {0} km/h (ograničenje max V~r~).\n', fm(maxVr, 0)))
-        else:
-            A(_TF('Nijedan kružni luk ne ograničava brzinu ispod max V~r~ = {0} km/h.\n', fm(maxVr, 0)))
-    A("\n### Zakonitost V~p~ – i~N~\n")
-    A(_T("*Pojašnjenje:* Na velikim podužnim nagibima vozači smanjuju brzinu: na usponu zbog slabijeg ubrzanja i otpora nagiba, a na padu zbog dužeg zaustavnog puta i osjećaja sigurnosti. Dijagram iz Priloga 2 pravilnika [4] pokazuje najveću brzinu koja se može očekivati za dati nagib; ta brzina se poredi s brzinom iz zakonitosti V~p~ – R, a mjerodavna je manja od njih.\n"))
-    A(newtab(_T('Najveća brzina u zavisnosti od podužnog nagiba (tablica sastavljena na osnovu dijagrama iz Priloga 2 pravilnika, slika 3-08 [4])'), _T('i~N~ – podužni nagib; V~p~(i~N~) – najveća brzina za dati nagib.')))
-    A(tbl(["i~N~ [%]"] + [fm(x, 1) for x in P.iN_tab], [["V~p~(i~N~) [km/h]"] + [fm(x, 0) for x in P.ViN_tab]]))
-    A(_T('Najveći podužni nagibi nivelete: ') + "; ".join(f"{c.key} ({c.label}) {fm(maxG[c.key], 3)} %" for c in cases) + ".\n")
-    gl = [(c, int(np.argmin(c.VPG))) for c in cases if c.VPG.min() < maxVr - 1e-6]
-    if gl:
-        c, i = min(gl, key=lambda x: x[0].VPG[x[1]]); g = c.sg * c.G[i]; br = bracket(P.iN_tab, P.ViN_tab, g)
-        txt = _TF('Zakonitost V~p~ – i~N~ ograničava brzinu u slučajevima: {0}; najnepovoljnije u slučaju {1} ({2}), gdje nagib u smjeru vožnje dostiže {3} %', ', '.join(sorted({x.key for x, _ in gl})), c.key, c.label, fm(g, 3))
-        if br:
-            j, g1, g2, v1, v2, y = br
-            txt += _TF(', što daje V~p~(i~N~) = {0} km/h.\n', fm(y, 1))
-        A(txt + _T('\nZbog toga je potvrda izvora tablice V~p~(i~N~) posebno važna za te dionice.\n'))
+            A(_T('Na analiziranim dionicama zakonitost V~p~ – i~N~ ne ograničava brzinu putničkog vozila (V~p~(i~N~) ≥ max V~r~), pa V~p~ zavisi samo od radijusa lukova.\n'))
+        A(_T('\n### Model vožnje\n'))
+        A(_T("*Pojašnjenje:* Rezultirajući profil brzine opisuje kako vozač stvarno prelazi s jednog elementa na drugi [2]: brzina se ne mijenja skokovito na početku krivine, nego vozač počinje kočiti prije luka i ubrzava tek nakon njega. Model pretpostavlja jednoliko ubrzano, odnosno usporeno kretanje, pa vrijedi poznata kinematička veza brzine i pređenog puta. Ubrzanje i usporenje su usvojeni kao umjerene, za vozača udobne vrijednosti, pa profil predstavlja uobičajenu vožnju, a ne granično kočenje.\n"))
+        A(T(_T('Prijelaz sa jedne ciljne brzine V~1~ na drugu odvija se konstantnim ubrzanjem a ili usporenjem d. Brzina nakon pređenog puta s određuje se iz\n\n$$v_2 = \\sqrt{v_1^2 \\pm 2\\,a\\,s}$$\n\na dužina puta potrebna za promjenu brzine sa V~1~ na V~2~ je\n\n$$s = \\frac{v_1^2 - v_2^2}{2\\,d}$$\n\nPravilnik (slika 3-09) daje put ubrzanja i usporenja pri a = d = 0,8 m/s² obrascem L~a,d~ = 0,1·(V~sr~·ΔV), gdje je V~sr~ = (V~1~ + V~2~)/2 i ΔV = |V~1~ − V~2~| (brzine u km/h, put u m). Taj obrazac je ekvivalentan gornjim jednačinama s ubrzanjem i usporenjem a = d = 1/(0,1·3,6²) = <<aef>> m/s², pa se u proračunu primjenjuju te vrijednosti.\n'), aef=fm(a_, 4)))
+        if allarcs:
+            c0, ar0 = min(allarcs, key=lambda x: x[1]["Vg"]); v2 = ar0["Vg"]; v1 = maxVr
+            if v2 < v1 - 1e-6:
+                s_ = ((v1 / 3.6) ** 2 - (v2 / 3.6) ** 2) / (2 * d_)
+                A(_TF('Npr. pri ulazu u krivinu br. {0} ({1}) brzina se smanjuje sa {2} na {3} km/h; potrebna dužina usporenja je s = {4} m prije početka luka (st. {5}), a na izlazu se brzina na istoj dužini vraća na {2} km/h.', ar0["no"], c0.axis.name, fm(v1, 0), fm(v2, 1), fm(s_, 1), fm(ar0["s0"], 3)))
     else:
-        A(_T('Na analiziranim dionicama zakonitost V~p~ – i~N~ ne ograničava brzinu putničkog vozila (V~p~(i~N~) ≥ max V~r~), pa V~p~ zavisi samo od radijusa lukova.\n'))
-    A(_T('\n### Model vožnje\n'))
-    A(_T("*Pojašnjenje:* Rezultirajući profil brzine opisuje kako vozač stvarno prelazi s jednog elementa na drugi [2]: brzina se ne mijenja skokovito na početku krivine, nego vozač počinje kočiti prije luka i ubrzava tek nakon njega. Model pretpostavlja jednoliko ubrzano, odnosno usporeno kretanje, pa vrijedi poznata kinematička veza brzine i pređenog puta. Ubrzanje i usporenje su usvojeni kao umjerene, za vozača udobne vrijednosti, pa profil predstavlja uobičajenu vožnju, a ne granično kočenje.\n"))
-    A(T(_T('Prijelaz sa jedne ciljne brzine V~1~ na drugu odvija se konstantnim ubrzanjem a ili usporenjem d. Brzina nakon pređenog puta s određuje se iz\n\n$$v_2 = \\sqrt{v_1^2 \\pm 2\\,a\\,s}$$\n\na dužina puta potrebna za promjenu brzine sa V~1~ na V~2~ je\n\n$$s = \\frac{v_1^2 - v_2^2}{2\\,d}$$\n\nPravilnik (slika 3-09) daje put ubrzanja i usporenja pri a = d = 0,8 m/s² obrascem L~a,d~ = 0,1·(V~sr~·ΔV), gdje je V~sr~ = (V~1~ + V~2~)/2 i ΔV = |V~1~ − V~2~| (brzine u km/h, put u m). Taj obrazac je ekvivalentan gornjim jednačinama s ubrzanjem i usporenjem a = d = 1/(0,1·3,6²) = <<aef>> m/s², pa se u proračunu primjenjuju te vrijednosti.\n'), aef=fm(a_, 4)))
-    if allarcs:
-        c0, ar0 = min(allarcs, key=lambda x: x[1]["Vg"]); v2 = ar0["Vg"]; v1 = maxVr
-        if v2 < v1 - 1e-6:
-            s_ = ((v1 / 3.6) ** 2 - (v2 / 3.6) ** 2) / (2 * d_)
-            A(_TF('Npr. pri ulazu u krivinu br. {0} ({1}) brzina se smanjuje sa {2} na {3} km/h; potrebna dužina usporenja je s = {4} m prije početka luka (st. {5}), a na izlazu se brzina na istoj dužini vraća na {2} km/h.', ar0["no"], c0.axis.name, fm(v1, 0), fm(v2, 1), fm(s_, 1), fm(ar0["s0"], 3)))
+        A(norme_report.metoda_md(P, NM, cases, maxVr, fm, tbl, newtab, NLIT))
     A(_T('\n## Statistički pokazatelji dinamičke homogenosti\n'))
     A(_T("*Pojašnjenje:* Statistički pokazatelji opisuju koliko je trasa ujednačena za vozača [2]. Mala vrijednost σ i D~h~ znači da se brzina malo mijenja duž dionice, pa vozač ne nailazi na neočekivane promjene karaktera trase. Kriterij razlike brzina susjednih elemenata ΔV potiče iz istraživanja Lamma i saradnika [5], koja su pokazala da broj saobraćajnih nezgoda raste s razlikom brzina na prijelazu s pravca ili blage krivine na oštriju krivinu; razlike do 10 km/h ocjenjuju se kao dobre, od 10 do 20 km/h kao zadovoljavajuće, a veće od 20 km/h kao loše.\n"))
     A(_T('Na osnovu rezultirajućeg profila V~p~(s) na dionici dužine L određuju se (ponderisano po dužini, integracija trapeznom formulom na mreži Δs):\n\n$$V_{p,sr} = \\frac{1}{L}\\int_0^L V_p(s)\\,ds \\approx \\frac{1}{L}\\sum_{i=1}^{n-1} \\frac{V_i + V_{i+1}}{2}\\,\\Delta s_i$$\n\n$$\\sigma = \\sqrt{\\frac{1}{L}\\int_0^L \\left(V_p(s) - V_{p,sr}\\right)^2 ds}$$\n\n$$D_h = \\frac{\\sigma}{V_{p,sr}} \\cdot 100\\ [\\%]$$\n\nDinamička usklađenost susjednih elemenata trase (pravac – krivina – pravac) izražava se razlikom projektnih brzina\n\n$$\\Delta V_{i,i+1} = \\left| V_{p,i} - V_{p,i+1} \\right|$$\n\nKriterij ocjene (Lamm i dr. [5]): ΔV ≤ 10 km/h – dobro; 10 < ΔV ≤ 20 km/h – zadovoljavajuće; ΔV > 20 km/h – loše. Za projektnu brzinu elementa uzima se: na kružnom luku (sa prijelaznicama) najmanja brzina, na pravcu najveća brzina u elementu. Ocjena se daje prema razlici *ciljnih* brzina elemenata (V~p,R~ odnosno V~p~(i~N~), prije glačanja ubrzanjem/usporenjem), jer rezultirajući profil po definiciji ublažava skokove; razlika rezultirajućih brzina data je uz nju radi poređenja.\n\nVrijeme putovanja određuje se iz\n\n$$T = \\int_0^L \\frac{ds}{v(s)} \\approx \\sum_{i=1}^{n-1} \\frac{\\Delta s_i}{2}\\left(\\frac{1}{v_i} + \\frac{1}{v_{i+1}}\\right)$$'))
@@ -359,7 +365,7 @@ def build_report(P, sections, cases, axes, fw, bw, has_caps, F, cfg, outdir, log
     part = [(c, e) for c in uniq for e in c.axis.elems if (e["s0"] < c.SA - 0.5 and e["s1"] > c.SA + 0.5) or (e["s0"] < c.SB - 0.5 and e["s1"] > c.SB + 0.5)]
     if part:
         A(_T('Elementi koji prelaze granice sekcija ocjenjuju se samo u dijelu unutar sekcije: ') + "; ".join(_TF("{0}, element {1} (st. {2} – {3}) u sekciji st. {4} – {5}", c.axis.name, e['no'], fm(e['s0'], 1), fm(e['s1'], 1), fm(c.SA, 0), fm(c.SB, 0)) for c, e in part) + _T('. Proračun profila brzine izvršen je na cijeloj dionici (uključujući puni ulaz u luk), a rezultati su prikazani za granice sekcije.\n'))
-    low = [(c, ar) for c, ar in allarcs if not ar["ok3"]]
+    low = [(c, ar) for c, ar in allarcs if not ar["ok3"]] if mne else []
     if low:
         A(_T('**Lukovi sa radijusom manjim od najmanjeg za V~r~ (R~min~(V~r~) = ') + fm(Rmin_Vr, 0) + " m):** " + "; ".join(_TF('{0}, krivina br. {1} (R = {2} m, V~p,R~ = {3} km/h)', c.axis.name, ar['no'], fm(ar['R'], 2), fm(ar['vpR'], 1)) for c, ar in low) + _T('. Dinamička provjera poprečnog nagiba data je u poglavlju 4.3.\n'))
     A(_T('\n## Krivinska karakteristika trase\n'))
@@ -457,28 +463,31 @@ def build_report(P, sections, cases, axes, fw, bw, has_caps, F, cfg, outdir, log
     A(_T('Koeficijent dinamičke homogenosti D~h~ po dionicama: ') + "; ".join(f"{k} {fm(v, 2)} %" for k, v in dhs) + _T('. Vrijednosti D~h~ su direktno posljedica pretpostavljenih zakonitosti V~p~–R i V~p~–i~N~ (poglavlje 2.2): ako se iz originalnih grafika očitaju niže brzine u krivinama, profil će biti niži i raznolikiji (veći D~h~).\n'))
     dreg = [(c.key, engine.stat(c, c.Vfree)["Dh"]) for c in cases if getattr(c, "reg", None) is not None and c.reg.any()]
     if dreg: A(_T('Na dionicama sa zadanim ograničenjima brzine (zone V~r~, naplatno mjesto) D~h~ uključuje i promjene brzine koje propisuje saobraćajna signalizacija; ocjena homogenosti same geometrije data je profilom bez tih ograničenja: ') + "; ".join(f"{k} D~h~ = {fm(v, 2)} %" for k, v in dreg) + ".\n")
-    A(_T('\n## Provjera poprečnih nagiba na kružnim lukovima\n'))
-    A(_T("*Pojašnjenje:* Poprečni nagib na krivini preuzima dio centrifugalne sile, pa se njime smanjuje potrebno bočno trenje. Pravilnik [1] propisuje koliki nagib treba primijeniti za radijus R, tako da vozilo koje vozi računskom brzinom ne iskorištava više trenja nego što je dopušteno. Kad je rezultirajuća brzina na luku veća od računske, provjerava se da li primijenjeni nagib i dalje drži iskorišteno bočno trenje f~pot~ u dopuštenim granicama; ako ne drži, računa se nagib koji bi bio potreban.\n"))
-    A(T(_T('Potreban poprečni nagib na krivini za računsku brzinu određuje se iz Priloga 2 [1]:\n\n$$i_{pk}(V_r) = 7 \\cdot \\left(\\frac{R_{min}(V_r)}{R}\\right)^{0,74},\\qquad 2,5\\ \\% \\le i_{pk} \\le 7\\ \\%$$\n\na dinamička provjera za rezultirajuću brzinu V (uslov bočnog trenja):\n\n$$f_{pot} = \\frac{V^2}{127\\,R} - \\frac{i_p}{100} \\le f_R(V),\\qquad i_{p,potr} = \\left(\\frac{V^2}{127\\,R} - f_R(V)\\right)\\cdot 100$$\n')))
-    if allarcs:
-        c0, ar = min(allarcs, key=lambda x: x[1]["fR"] - x[1]["fp"])
-        ipk_ = 7 * (Rmin_Vr / ar["R"]) ** 0.74
-        A(_TF('Najnepovoljniji luk je {0}, krivina br. {1} (R = {2} m, V = {3} km/h): potreban poprečni nagib i~pk~ = {4} % (primijenjeno {5} %), f~pot~ = {6} {7} f~R~ = {8}, potreban nagib za rezultirajuću brzinu i~p,potr~ = {9} %.\n', c0.key, ar["no"], fm(ar["R"], 1), fm(ar["V"], 1), fm(min(ipk_, 7.0), 2) if ipk_ <= 7 else _T('> 7,0'), fm(ar["ipa"], 1), fm(ar["fp"], 3), "≤" if ar["ok2"] else ">", fm(ar["fR"], 3), fm(ar["ipr"], 2)))
-    t_first = tn[0] + 1
-    for c in cases:
-        A(newtab(_TF('Poprečni nagibi na kružnim lukovima, {0}: {1}', c.key, c.label)))
-        A(tbl([_T('Luk br.'), "R [m]", "Smjer", "V~p~ [km/h]", "i~pk~(V~r~) [%]", "i~p~ prim. [%]", "i~p~ ≥ i~pk~", "f~R~(V~p~)", "i~p,potr~ [%]", "f~pot~", "f~pot~ ≤ f~R~", "R ≥ R~min~"],
-                  [[ar["no"], fm(ar["R"], 2), ar["dir"], fm(ar["V"], 1), fm(ar["ipk"], 2), fm(ar["ipa"], 1), "da" if ar["ok1"] else "NE", fm(ar["fR"], 3), fm(ar["ipr"], 2), fm(ar["fp"], 3), "da" if ar["ok2"] else "NE", "da" if ar["ok3"] else "NE"] for ar in ARC[c.key]]) if ARC[c.key] else _T('(nema kružnih lukova)\n\n'))
-    reg((_TF('Tabele {0}–{1}', t_first, tn[0]) if tn[0] > t_first else _TF('Tabela {0}', t_first), _T('Luk br. – broj elementa; R; Smjer; V~p~ – najmanja brzina na luku (u dijelu unutar dionice); i~pk~(V~r~) – potreban nagib za V~r~; i~p~ prim. – primijenjeni nagib; i~p~ ≥ i~pk~ – uslov (poređenje na 0,1 %); f~R~(V~p~); i~p,potr~ – potreban nagib za V~p~; f~pot~ – iskorišteno trenje; f~pot~ ≤ f~R~ – uslov; R ≥ R~min~ – da li je radijus veći od najmanjeg za V~r~.')))
-    bad1 = [(c, ar) for c in cases for ar in ARC[c.key] if not ar["ok1"]]
-    bad2 = [(c, ar) for c in cases for ar in ARC[c.key] if not ar["ok2"]]
-    bad3 = [(c, ar) for c in cases for ar in ARC[c.key] if not ar["ok3"]]
-    q = lambda l, f: "; ".join(f(c, ar) for c, ar in l)
-    out = [_T('**Zaključak provjere:**')]
-    out.append(_T('kriterij i~p~ ≥ i~pk~(V~r~) zadovoljen je na svim lukovima.') if not bad1 else _T('kriterij i~p~ ≥ i~pk~(V~r~) nije zadovoljen na: ') + q(bad1, lambda c, ar: _TF('{0}, krivina br. {1} (primijenjeno {2} %, potrebno {3} %)', c.key, ar['no'], fm(ar['ipa'], 1), fm(ar['ipk'], 2))) + ".")
-    out.append(_T('Dinamički uslov bočnog trenja zadovoljen je na svim lukovima za dobijene brzine.') if not bad2 else _T('Dinamička provjera za rezultirajuću brzinu V~p~ pokazuje da nagib nije dovoljan na: ') + q(bad2, lambda c, ar: _TF('{0}, krivina br. {1} (R = {2} m, V = {3} km/h, primijenjeno {4} %, potrebno {5} %)', c.key, ar['no'], fm(ar['R'], 2), fm(ar['V'], 1), fm(ar['ipa'], 1), fm(ar['ipr'], 2))) + _T('. Preporuka: nagib na luku povećati (do 7,0 %), ili prihvatiti manju brzinu na luku, ili povećati radijus.'))
-    out.append(_T('Svi lukovi imaju R ≥ R~min~(V~r~).') if not bad3 else _TF('Uslov R ≥ R~min~(V~r~) = {0} m nije zadovoljen na: ', fm(Rmin_Vr, 0)) + q(bad3, lambda c, ar: _TF('{0}, krivina br. {1} (R = {2} m)', c.key, ar['no'], fm(ar['R'], 2))) + _T('. Projektant treba potvrditi da je za te lukove dopušteno odstupanje ili povećati radijus.'))
-    A(" ".join(out) + "\n")
+    if mne:
+        A(_T('\n## Provjera poprečnih nagiba na kružnim lukovima\n'))
+        A(_T("*Pojašnjenje:* Poprečni nagib na krivini preuzima dio centrifugalne sile, pa se njime smanjuje potrebno bočno trenje. Pravilnik [1] propisuje koliki nagib treba primijeniti za radijus R, tako da vozilo koje vozi računskom brzinom ne iskorištava više trenja nego što je dopušteno. Kad je rezultirajuća brzina na luku veća od računske, provjerava se da li primijenjeni nagib i dalje drži iskorišteno bočno trenje f~pot~ u dopuštenim granicama; ako ne drži, računa se nagib koji bi bio potreban.\n"))
+        A(T(_T('Potreban poprečni nagib na krivini za računsku brzinu određuje se iz Priloga 2 [1]:\n\n$$i_{pk}(V_r) = 7 \\cdot \\left(\\frac{R_{min}(V_r)}{R}\\right)^{0,74},\\qquad 2,5\\ \\% \\le i_{pk} \\le 7\\ \\%$$\n\na dinamička provjera za rezultirajuću brzinu V (uslov bočnog trenja):\n\n$$f_{pot} = \\frac{V^2}{127\\,R} - \\frac{i_p}{100} \\le f_R(V),\\qquad i_{p,potr} = \\left(\\frac{V^2}{127\\,R} - f_R(V)\\right)\\cdot 100$$\n')))
+        if allarcs:
+            c0, ar = min(allarcs, key=lambda x: x[1]["fR"] - x[1]["fp"])
+            ipk_ = 7 * (Rmin_Vr / ar["R"]) ** 0.74
+            A(_TF('Najnepovoljniji luk je {0}, krivina br. {1} (R = {2} m, V = {3} km/h): potreban poprečni nagib i~pk~ = {4} % (primijenjeno {5} %), f~pot~ = {6} {7} f~R~ = {8}, potreban nagib za rezultirajuću brzinu i~p,potr~ = {9} %.\n', c0.key, ar["no"], fm(ar["R"], 1), fm(ar["V"], 1), fm(min(ipk_, 7.0), 2) if ipk_ <= 7 else _T('> 7,0'), fm(ar["ipa"], 1), fm(ar["fp"], 3), "≤" if ar["ok2"] else ">", fm(ar["fR"], 3), fm(ar["ipr"], 2)))
+        t_first = tn[0] + 1
+        for c in cases:
+            A(newtab(_TF('Poprečni nagibi na kružnim lukovima, {0}: {1}', c.key, c.label)))
+            A(tbl([_T('Luk br.'), "R [m]", "Smjer", "V~p~ [km/h]", "i~pk~(V~r~) [%]", "i~p~ prim. [%]", "i~p~ ≥ i~pk~", "f~R~(V~p~)", "i~p,potr~ [%]", "f~pot~", "f~pot~ ≤ f~R~", "R ≥ R~min~"],
+                      [[ar["no"], fm(ar["R"], 2), ar["dir"], fm(ar["V"], 1), fm(ar["ipk"], 2), fm(ar["ipa"], 1), "da" if ar["ok1"] else "NE", fm(ar["fR"], 3), fm(ar["ipr"], 2), fm(ar["fp"], 3), "da" if ar["ok2"] else "NE", "da" if ar["ok3"] else "NE"] for ar in ARC[c.key]]) if ARC[c.key] else _T('(nema kružnih lukova)\n\n'))
+        reg((_TF('Tabele {0}–{1}', t_first, tn[0]) if tn[0] > t_first else _TF('Tabela {0}', t_first), _T('Luk br. – broj elementa; R; Smjer; V~p~ – najmanja brzina na luku (u dijelu unutar dionice); i~pk~(V~r~) – potreban nagib za V~r~; i~p~ prim. – primijenjeni nagib; i~p~ ≥ i~pk~ – uslov (poređenje na 0,1 %); f~R~(V~p~); i~p,potr~ – potreban nagib za V~p~; f~pot~ – iskorišteno trenje; f~pot~ ≤ f~R~ – uslov; R ≥ R~min~ – da li je radijus veći od najmanjeg za V~r~.')))
+        bad1 = [(c, ar) for c in cases for ar in ARC[c.key] if not ar["ok1"]]
+        bad2 = [(c, ar) for c in cases for ar in ARC[c.key] if not ar["ok2"]]
+        bad3 = [(c, ar) for c in cases for ar in ARC[c.key] if not ar["ok3"]]
+        q = lambda l, f: "; ".join(f(c, ar) for c, ar in l)
+        out = [_T('**Zaključak provjere:**')]
+        out.append(_T('kriterij i~p~ ≥ i~pk~(V~r~) zadovoljen je na svim lukovima.') if not bad1 else _T('kriterij i~p~ ≥ i~pk~(V~r~) nije zadovoljen na: ') + q(bad1, lambda c, ar: _TF('{0}, krivina br. {1} (primijenjeno {2} %, potrebno {3} %)', c.key, ar['no'], fm(ar['ipa'], 1), fm(ar['ipk'], 2))) + ".")
+        out.append(_T('Dinamički uslov bočnog trenja zadovoljen je na svim lukovima za dobijene brzine.') if not bad2 else _T('Dinamička provjera za rezultirajuću brzinu V~p~ pokazuje da nagib nije dovoljan na: ') + q(bad2, lambda c, ar: _TF('{0}, krivina br. {1} (R = {2} m, V = {3} km/h, primijenjeno {4} %, potrebno {5} %)', c.key, ar['no'], fm(ar['R'], 2), fm(ar['V'], 1), fm(ar['ipa'], 1), fm(ar['ipr'], 2))) + _T('. Preporuka: nagib na luku povećati (do 7,0 %), ili prihvatiti manju brzinu na luku, ili povećati radijus.'))
+        out.append(_T('Svi lukovi imaju R ≥ R~min~(V~r~).') if not bad3 else _TF('Uslov R ≥ R~min~(V~r~) = {0} m nije zadovoljen na: ', fm(Rmin_Vr, 0)) + q(bad3, lambda c, ar: _TF('{0}, krivina br. {1} (R = {2} m)', c.key, ar['no'], fm(ar['R'], 2))) + _T('. Projektant treba potvrditi da je za te lukove dopušteno odstupanje ili povećati radijus.'))
+        A(" ".join(out) + "\n")
+    else:
+        A(norme_report.provjere_md(P, NM, cases, fm, tbl, newtab, NLIT))
     # =========================================================== 5 teška
     A(_T('\n# Dinamički model vozila – brzine, vrijeme putovanja i potrošnja goriva\n'))
     A(_T('## Model kretanja i potrošnje\n'))
@@ -606,14 +615,23 @@ def build_report(P, sections, cases, axes, fw, bw, has_caps, F, cfg, outdir, log
         x = c.stc
         z.append(f"**{c.key} ({c.label}):** V~p~ = {fm(x['vmin'], 1)} – {fm(x['vmax'], 1)} km/h, V~p,sr~ = {fm(x['mean'], 1)} km/h, σ = {fm(x['sd'], 2)} km/h, D~h~ = {fm(x['Dh'], 2)} %, vrijeme putovanja {fm(x['time'] / 60, 2)} min.")
     zk = [_T('Rezultirajuća projektna brzina (V85) i statistika po dionicama: ') + " ".join(z)]
-    if any(x[1]["V"] > Vr + 0.05 for x in [(c, ar) for c in cases for ar in ARC[c.key]]) or any(c.V.max() > Vr for c in cases):
+    if not mne:
+        bad1 = bad2 = bad3 = []
+        PRn = norme_report.provjere(P, NM, cases)
+        nH = sum(1 for k in PRn.values() for h in k["H"] if h["okR"] is False or h["okq"] is False or h["okA"] is False)
+        nV = sum(1 for k in PRn.values() for v in k["V"] if v["ok"] is False); nI = [ck for ck, k in PRn.items() if k["okI"] is False]
+        zk.append(_TF('Provjera elemenata trase prema normi {0}: kružnih lukova s neispunjenim uslovom {1}, vertikalnih krivina s neispunjenim uslovom {2}{3}.', NM.kratko, nH, nV,
+                      (_T('; najveći podužni nagib prekoračen u slučajevima ') + ", ".join(nI)) if nI else _T('; najveći podužni nagib je u granicama norme')))
+        if NM.neprovjereno(): zk.append(_TF('Dio vrijednosti norme {0} nije provjeren u originalnom tekstu propisa ({1}) – potvrditi prije predaje elaborata.', NM.kratko, ", ".join(NM.neprovjereno())))
+    if mne and (any(x[1]["V"] > Vr + 0.05 for x in [(c, ar) for c in cases for ar in ARC[c.key]]) or any(c.V.max() > Vr for c in cases)):
         zk.append(_TF('Na dionicama sa povoljnim elementima dobijena V~p~ prelazi računsku brzinu V~r~ = {0} km/h (do {1} km/h). Preglednost u optičkoj analizi treba provjeriti za V~p~, a ne samo za V~r~.', fm(Vr, 0), fm(maxVr, 0)))
     if bad_dv: zk.append(_T('Dinamička usklađenost susjednih elemenata nije dobra na: ') + "; ".join(_TF("{0} (elementi {1}–{2}, ΔV~cilj~ = {3} km/h – {4})", c.key, i + 1, i + 2, fm(d, 1), ocj(d)) for c, i, u, d, r in bad_dv) + _T('. Preporučuje se ujednačiti radijuse susjednih elemenata ili obezbijediti odgovarajuću signalizaciju.'))
     else: zk.append(_T('Dinamička usklađenost susjednih elemenata je ocijenjena kao dobra (ΔV~cilj~ ≤ 10 km/h) na svim dionicama.'))
     if bad3: zk.append(_TF('Radijus manji od R~min~(V~r~) = {0} m imaju: ', fm(Rmin_Vr, 0)) + "; ".join(_TF('{0}, krivina br. {1} (R = {2} m)', c.key, ar['no'], fm(ar['R'], 2)) for c, ar in bad3) + _T('. Preporučuje se povećati radijus ili obrazložiti odstupanje (preporučena brzina, signalizacija).'))
-    if bad2 or bad1: zk.append(_T('Poprečni nagib nije dovoljan na: ') + "; ".join(_TF('{0}, krivina br. {1} (primijenjeno {2} %, potrebno {3} % za V = {4} km/h)', c.key, ar['no'], fm(ar['ipa'], 1), fm(ar['ipr'], 2), fm(ar['V'], 1)) for c, ar in (bad2 or bad1)) + _T('. Preporuka: povećati nagib (do 7,0 %) ili prihvatiti manju brzinu na luku.'))
+    if not mne: pass
+    elif bad2 or bad1: zk.append(_T('Poprečni nagib nije dovoljan na: ') + "; ".join(_TF('{0}, krivina br. {1} (primijenjeno {2} %, potrebno {3} % za V = {4} km/h)', c.key, ar['no'], fm(ar['ipa'], 1), fm(ar['ipr'], 2), fm(ar['V'], 1)) for c, ar in (bad2 or bad1)) + _T('. Preporuka: povećati nagib (do 7,0 %) ili prihvatiti manju brzinu na luku.'))
     else: zk.append(_T('Primijenjeni poprečni nagibi zadovoljavaju dinamički uslov bočnog trenja na svim lukovima za dobijene brzine.'))
-    if max(maxG.values()) > P.max_nagib: zk.append(_TF('Podužni nagib dostiže {0} %, što je više od referentne granice {1} % za V~r~ = {2} km/h (granicu potvrditi u pravilniku/Projektnom zadatku).', fm(max(maxG.values()), 3), fm(P.max_nagib, 1), fm(Vr, 0)))
+    if mne and max(maxG.values()) > P.max_nagib: zk.append(_TF('Podužni nagib dostiže {0} %, što je više od referentne granice {1} % za V~r~ = {2} km/h (granicu potvrditi u pravilniku/Projektnom zadatku).', fm(max(maxG.values()), 3), fm(P.max_nagib, 1), fm(Vr, 0)))
     if gl: zk.append(_T('Zakonitost V~p~ – i~N~ određuje brzinu na dijelu trase (uspon), pa izvor te zakonitosti treba potvrditi.'))
     tt = []
     for ch, lab in chains:
@@ -668,13 +686,14 @@ def build_report(P, sections, cases, axes, fw, bw, has_caps, F, cfg, outdir, log
         for t in nn: A(f"{len(pre) + 1 + nn.index(t)}. {t}")
     A("\n# Literatura {.unnumbered}\n")
     A("Brojevi odgovaraju oznakama [n] u tekstu.\n\n")
-    A(tbl(["Br.", "Izvor", _T('Šta je preuzeto / gdje se koristi')], [[n + 1, a, b] for n, (a, b) in enumerate(tr_obj(LIT))], ["c", "l", "l"]))
+    LITX = tr_obj(LIT) + [(s_, _TF('primijenjena norma ({0}) – metodologija i provjere elemenata trase', NM.kratko)) for s_ in NLIT]
+    A(tbl(["Br.", "Izvor", _T('Šta je preuzeto / gdje se koristi')], [[n + 1, a, b] for n, (a, b) in enumerate(LITX)], ["c", "l", "l"]))
     # TABCOL
     global LAST_REG
     LAST_REG = REG
     txt = "\n\n".join(md)
     txt = legende(txt, LEGT)
-    txt = lit_po_poglavlju(txt, tr_obj(LIT))
+    txt = lit_po_poglavlju(txt, LITX)
     txt = re.sub(r"\$\$.*?\$\$", lambda m: re.sub(r"(\d),(\d)", r"\1{,}\2", m.group(0)), txt, flags=re.S)
     return txt
 

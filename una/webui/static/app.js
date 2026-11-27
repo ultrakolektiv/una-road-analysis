@@ -23,7 +23,7 @@ const L = {
 sr: {
  nav_project:"Projekat", nav_sections:"Sekcije trase", nav_params:"Parametri", nav_sight:"Preglednost", nav_run:"Izrada",
  new:"Novi", open:"Otvori…", save:"Spremi", save_as:"Spremi kao…", untitled:"Novi projekat", unsaved:"nije spremljeno",
- p_title:"Projekat", p_sub:"Osnovni podaci o dionici i izlazu.", p_name:"Naziv dionice", p_vr:"Računska brzina Vr [km/h]", p_out:"Izlazni folder", p_browse:"Odaberi…",
+ p_title:"Projekat", p_sub:"Osnovni podaci o dionici i izlazu.", p_name:"Naziv dionice", p_vr:"Računska brzina Vr [km/h]", p_norma:"Norma (zemlja)", p_kat:"Kategorija puta", p_norma_h:"Određuje način računanja projektne brzine, zaustavne preglednosti, visine oka i predmeta i provjere elemenata trase. Izbor kategorije postavlja Vr na brzinu kategorije.", p_neprov:"Vrijednosti koje nisu provjerene u originalu norme: ", p_out:"Izlazni folder", p_browse:"Odaberi…",
  el_title:"Podaci o elaboratu (naslovna strana, obrazac, sadržaj knjige)", el_h:"Neobavezno. Ako popunite bar jedno polje, Word elaborati dobijaju naslovnu stranu sa šifrom knjige, obrazac sa podacima i potpisima, sadržaj knjige, zaglavlje sa logotipom i potpisni blok.", el_logo_i:"Logotip investitora (slika)", el_logo_p:"Logotip projektanta (slika)", el_investitor:"Investitor", el_projektant:"Projektant", el_objekat:"Objekat", el_dionica:"Dionica", el_faza:"Faza projekta (npr. Idejni projekat)", el_lokacija:"Lokacija", el_sifra_vozna:"Šifra knjige – vozno-dinamičke analize", el_sifra_optika:"Šifra knjige – optičke analize", el_autor_projekta:"Autor projekta", el_odgovorno_lice:"Odgovorno lice", el_vodeci_projektant:"Vodeći projektant", el_odgovorni_projektant:"Odgovorni projektant", el_saradnici:"Saradnici na projektu (svaki u novom redu)", el_mjesto:"Mjesto", el_datum_el:"Datum (npr. novembar 2026.)", p_lang:"Jezik dokumenata", p_lang_h:"Jezik (bosanski ili engleski) u kome se prave Word/Excel/DXF izlazi.", p_notes:"Tekst za elaborat", p_notes_h:"Naslovna strana i dodatni opisi koji ulaze u elaborat.",
  p_date:"Datum / verzija (naslovna strana)", p_desc:"Dodatni opis trase (Uvod)", p_remarks:"Dodatne napomene / pretpostavke (jedna po redu, Prilog C)",
  p_settings:"Postavke za sljedeći projekat", p_settings_h:"Spremite napredne parametre (bez sekcija i ispisa) i učitajte ih u novom projektu.", p_save_set:"Spremi postavke…", p_load_set:"Učitaj postavke…",
@@ -74,7 +74,7 @@ sr: {
 en: {
  nav_project:"Project", nav_sections:"Alignment segments", nav_params:"Parameters", nav_sight:"Sight distance", nav_run:"Generate",
  new:"New", open:"Open…", save:"Save", save_as:"Save as…", untitled:"New project", unsaved:"not saved",
- p_title:"Project", p_sub:"Basic data about the road section and the output.", p_name:"Section name", p_vr:"Design speed Vr [km/h]", p_out:"Output folder", p_browse:"Browse…",
+ p_title:"Project", p_sub:"Basic data about the road section and the output.", p_name:"Section name", p_vr:"Design speed Vr [km/h]", p_norma:"Standard (country)", p_kat:"Road category", p_norma_h:"Defines how the design speed, stopping sight distance, eye and object heights and alignment checks are computed. Choosing a category sets Vr to the category speed.", p_neprov:"Values not verified against the original standard: ", p_out:"Output folder", p_browse:"Browse…",
  el_title:"Document data (cover page, data sheet, book contents)", el_h:"Optional. If you fill in at least one field, the Word documents get a cover page with the book code, a data sheet with signature boxes, book contents, a header with the logo and a signature block.", el_logo_i:"Client logo (image)", el_logo_p:"Designer logo (image)", el_investitor:"Client", el_projektant:"Designer", el_objekat:"Facility", el_dionica:"Section", el_faza:"Design phase (e.g. Preliminary design)", el_lokacija:"Location", el_sifra_vozna:"Book code – vehicle-dynamic analyses", el_sifra_optika:"Book code – optical analyses", el_autor_projekta:"Project author", el_odgovorno_lice:"Responsible person", el_vodeci_projektant:"Leader designer", el_odgovorni_projektant:"Responsible designer", el_saradnici:"Project associates (one per line)", el_mjesto:"Place", el_datum_el:"Date (e.g. November 2026)", p_lang:"Document language", p_lang_h:"Language of the Word/Excel/DXF outputs.", p_notes:"Text for the study", p_notes_h:"Title page and additional descriptions included in the study.",
  p_date:"Date / version (title page)", p_desc:"Additional alignment description (Introduction)", p_remarks:"Additional remarks / assumptions (one per line, Appendix C)",
  p_settings:"Settings for the next project", p_settings_h:"Save the advanced parameters (without segments and printouts) and load them in a new project.", p_save_set:"Save settings…", p_load_set:"Load settings…",
@@ -247,7 +247,7 @@ async function licenseDialog() {
     h("div", { class: "row" }, h("button", { class: "btn", onclick: async () => { try { await navigator.clipboard.writeText(idIn.value); } catch (e) { idIn.select(); document.execCommand("copy"); } toast(t("copied")); } }, t("lic_copy")),
       h("button", { class: "btn primary", onclick: async () => { const p = (await pick("open", t("dlg_lic"), FLT().lic))[0]; if (!p) return; const r = await api("license", { path: p }); if (r.error) return toast(r.error, true); toast(t("lic_done")); await refreshState(); } }, t("lic_load")))) });
 }
-async function refreshState() { const st = await api("state", { lang: LANG }); S.lic = st.license; S.defaults = st.defaults; S.version = st.version; S.stubPick = !!st.stub_pick; renderNav(); }
+async function refreshState() { const st = await api("state", { lang: LANG }); S.lic = st.license; S.defaults = st.defaults; S.version = st.version; S.state = st; S.stubPick = !!st.stub_pick; renderNav(); }
 
 /* ---------------------------------------------------------------- UI helpers */
 const field = (label, input, help) => h("div", { class: "field" }, h("label", {}, label), input, help ? h("div", { class: "help" }, help) : null);
@@ -264,6 +264,13 @@ function pageProject() {
   const out = txt(c.izlaz || "", { oninput: e => { c.izlaz = e.target.value.trim(); dirty(); }, placeholder: "C:\\…\\izlaz" });
   const lang = h("select", { onchange: e => { c.jezik = e.target.value; dirty(); } }, h("option", { value: "sr" }, "Bosanski"), h("option", { value: "en" }, "English"));
   lang.value = c.jezik || LANG;
+  const NR = (S.state && S.state.norme) || [];
+  const nmOf = k => NR.find(n => n.kod === (k || "MNE")) || NR[0] || { kat: [] };
+  const katSel = h("select", { onchange: e => { c.kategorija = e.target.value; const k = nmOf(c.norma).kat.find(x => x.kod === c.kategorija); if (k && k.V) { c.Vr = k.V; vr.value = k.V; } dirty(); } });
+  const nprov = h("p", { class: "hint" });
+  const fillKat = () => { const n = nmOf(c.norma); katSel.innerHTML = ""; n.kat.forEach(k => katSel.appendChild(h("option", { value: k.kod }, k.naziv))); if (!n.kat.find(k => k.kod === c.kategorija)) c.kategorija = n.def; katSel.value = c.kategorija || ""; nprov.textContent = n.neprovjereno && n.neprovjereno.length ? t("p_neprov") + n.neprovjereno.join(", ") : ""; };
+  const nSel = h("select", { onchange: e => { c.norma = e.target.value; c.kategorija = nmOf(c.norma).def; fillKat(); const k = nmOf(c.norma).kat.find(x => x.kod === c.kategorija); if (k && k.V && c.norma !== "MNE") { c.Vr = k.V; vr.value = k.V; } dirty(); } }, NR.map(n => h("option", { value: n.kod }, `${n.naziv}`)));
+  nSel.value = c.norma || "MNE"; fillKat();
   const ta = (k, rows = 3) => { const e = h("textarea", { rows, oninput: ev => { c[k] = ev.target.value; dirty(); } }); e.value = c[k] || ""; return e; };
   const rem = h("textarea", { rows: 4, oninput: ev => { c.napomene = ev.target.value.split("\n").map(x => x.trim()).filter(Boolean); dirty(); } });
   rem.value = [].concat(c.napomene || []).join("\n");
@@ -271,7 +278,8 @@ function pageProject() {
     h("div", {}, h("h1", {}, t("p_title")), h("p", { class: "sub" }, t("p_sub"))),
     h("div", { class: "card" }, h("div", { class: "grid g2" },
       field(t("p_name"), name), field(t("p_vr"), vr),
-      field(t("p_out"), pathRow(out, "folder", t("dlg_out"))), field(t("p_lang"), lang, t("p_lang_h")))),
+      field(t("p_out"), pathRow(out, "folder", t("dlg_out"))), field(t("p_lang"), lang, t("p_lang_h")),
+      field(t("p_norma"), nSel, t("p_norma_h")), field(t("p_kat"), katSel)), nprov),
     h("div", { class: "card" }, h("h3", {}, t("p_notes")), h("p", { class: "hint" }, t("p_notes_h")),
       h("div", { class: "grid" }, field(t("p_date"), txt(c.datum || "", { oninput: e => { c.datum = e.target.value; dirty(); } })),
         field(t("p_desc"), ta("opis_sekcija")), field(t("p_remarks"), rem))),
@@ -585,7 +593,7 @@ const _buildCfg = buildCfg; buildCfg = function () { try { syncSight(); } catch 
 function applyTheme(th) { document.documentElement.dataset.theme = th; $("#themebtn").textContent = th === "dark" ? "☀" : "☾"; S.ui.theme = th; api("ui", { theme: th }); }
 function setLang(l) { collectPage(); LANG = l; refreshState(); document.documentElement.lang = l; S.ui.lang = l; api("ui", { lang: l }); render(); }
 async function init() {
-  const st = await api("state"); S.lic = st.license; S.defaults = st.defaults; S.version = st.version; S.ui = st.ui || {};
+  const st = await api("state"); S.lic = st.license; S.defaults = st.defaults; S.version = st.version; S.state = st; S.ui = st.ui || {};
   LANG = S.ui.lang || ((navigator.language || "").toLowerCase().startsWith("en") ? "en" : "sr"); document.documentElement.lang = LANG;
   const th = S.ui.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); document.documentElement.dataset.theme = th; $("#themebtn").textContent = th === "dark" ? "☀" : "☾";
   $("#themebtn").addEventListener("click", () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));

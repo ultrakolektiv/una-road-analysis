@@ -178,7 +178,7 @@ def make_profil_dxf(P, par, sets, path, log=print, vexag=10.0):
               nbad += (not ok)
           x1 = float(q[-1]); H = 6.0
           d.text("TEKST", 0, base + (zmax + 12) * vexag, H * 1.6, f"{title} – {tname(key)}")
-          for li, tx in enumerate((_TF('Vertikalna preglednost u uzdužnom profilu: oko vozača {0:.2f} m, predmet ', par['h_oka']) + ((_T('h2 = %.2f–%.2f m po Tabeli 29 (zavisi od Vp)') % (hp.min(), hp.max())) if h_pr is None else format(h_pr, '.2f') + ' m') + " iznad nivelete. Razmjera R 1:1000/100.",
+          for li, tx in enumerate((_TF('Vertikalna preglednost u uzdužnom profilu: oko vozača {0:.2f} m, predmet ', par['h_oka']) + (((_T('h2 = %.2f–%.2f m po Tabeli 29 (zavisi od Vp)') % (hp.min(), hp.max())) if (par.get('_norma') is None or par['_norma'].kod == 'MNE') else ('%.2f m (%s)' % (hp.max(), par['_norma'].kratko))) if h_pr is None else format(h_pr, '.2f') + ' m') + " iznad nivelete. Razmjera R 1:1000/100.",
                                    _T('Linija oka (siva) i linija predmeta (plava) prate nivelete; zraka ide od linije oka do linije predmeta i prikazuje NAJVEĆU moguću vertikalnu preglednost (do Lmax)'),
                                    _TF('u presjeku, na istim stacionažama kao zrake u situaciji. Zelena = ≥ potrebna Pzp(Vp), crvena = manja od potrebne ({0} zraka).', nbad))):
               d.text("TEKST", 0, base + (zmax + 12) * vexag - 14 - li * 9, H, tx)

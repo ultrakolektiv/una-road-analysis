@@ -250,3 +250,35 @@ def test_vozna_traka_iz_presjeka():
     sec = [("Pave1", None, [(x, 0.0) for x in (-9.2, -8.85, -5.35, -1.85, -1.5)]), ("Pave1", None, [(x, 0.0) for x in (1.5, 1.85, 5.35, 8.85, 9.2)])]
     assert _vozna_traka(sec, 1.5, 9.2) == 3.5
     assert _vozna_traka([("Pave1", None, [(x, 0.0) for x in (-3.85, -3.5, 0.0, 3.5, 3.85)])], 0.0, 3.85) == 3.5
+
+
+def test_norme_osnovne_vrijednosti():
+    from una import norme
+    assert set(norme.NORME) == {"MNE", "IT", "ES", "CH", "DE", "NL", "SE", "CZ"}
+    it = norme.get("IT", kat="A")
+    assert abs(it.Rmin(90) - 339) < 2 and abs(norme.get("IT", kat="B").Rmin(70) - 178) < 2      # DM 2001, tabela Rmin
+    es = norme.get("ES", kat="A-120")
+    assert abs(es.Pz(120, 0) - (120 * 2 / 3.6 + 120 ** 2 / (254 * 0.291))) < 0.1 and es.h_predmet == 0.5 and es.oko == ("od_lijeve_ivice", 1.5)
+    assert es.Rmin(120) == 700 and abs(es.p_R(700) - 8.0) < 1e-9
+    de = norme.get("DE", kat="EKA1A")
+    assert abs(de.Pz(130, 0) - 250) < 5 and de.h_pred(130) == 1.0
+    cz = norme.get("CZ", kat="D120")
+    assert abs(cz.Rmin(120) - 720) < 1e-6                                                        # R = 0,3·V²/p, p = 6 %
+    for k in norme.NORME:
+        n = norme.get(k); V, R = n.tabela_VR()
+        assert len(V) == len(R) > 5 and all(b > a for a, b in zip(R, R[1:]))
+        assert 20 < n.Pz(n.Vr_def(), 0) < 400
+
+
+def test_norma_u_proracunu(tmp_path):
+    import copy
+    import numpy as np
+    from una import norme, norme_report
+    cfg = _cfg(tmp_path)
+    for kod in ("IT", "ES", "NL", "DE"):
+        c = copy.deepcopy(cfg); c["norma"] = kod; c["Vr"] = norme.get(kod).Vr_def()
+        P, sections, cases, axes, fw, bw, hc = engine.run(c, log=lambda *a: None)
+        assert P.norma.kod == kod and all(np.isfinite(x.V).all() for x in cases)
+        assert all(x.V.max() <= P.maxVr + 1e-6 for x in cases)
+        pr = norme_report.provjere(P, P.norma, cases)
+        assert set(pr) == {x.key for x in cases}
